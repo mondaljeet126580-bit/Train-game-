@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "project": "Bharat Rail Sim 3D",
+  "repository": "mondaljeet126580-bit/Train-game-",
+  "branch": "main",
+  "currentPhase": "PHASE_0",
+  "currentTaskId": "P0-01",
+  "activeAssetSource": "procedural",
+  "completedTasks": [],
+  "failedAttempts": [],
+  "lastCommitSha": "",
+  "lastChecks": {
+    "typecheck": "PENDING",
+    "tests": "PENDING",
+    "build": "PENDING",
+    "glbContract": "PENDING",
+    "blenderPySyntax": "PENDING"
+  },
+  "defaults": {
+    "defaultScenario": "rajdhani_wap7",
+    "defaultCoaches": 12,
+    "maxCoaches": 24,
+    "blenderCiStrategy": "artifact_plus_optional_commit",
+    "gitPushTarget": "main",
+    "radioSpeechMode": "speech_synthesis_with_vhf_beeps_and_subtitles"
+  },
+  "openDecisions": []
+}
