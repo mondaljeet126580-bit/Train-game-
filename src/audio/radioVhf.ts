@@ -29,6 +29,10 @@ export class VhfRadioEngine {
   }
 
   enqueue(msg: RadioMessage): void {
+    // Skip duplicate chatter if same message is already active or queued
+    if (this.activeMsg?.text === msg.text || this.queue.some((q) => q.text === msg.text)) {
+      return;
+    }
     // High-priority EMERGENCY preempts lower priority chatter immediately
     if (this.activeMsg && msg.priority >= 9 && this.activeMsg.priority < 9) {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -39,6 +43,7 @@ export class VhfRadioEngine {
     }
     this.queue.push(msg);
     this.queue.sort((a, b) => b.priority - a.priority);
+    if (this.queue.length > 6) this.queue.length = 6;
     if (!this.activeMsg) {
       this.pump();
     }

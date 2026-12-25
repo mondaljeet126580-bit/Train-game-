@@ -28,6 +28,51 @@ export class SectionDispatcher {
   public activeOvertake: OvertakeOrder | null = null;
   private radioCounter = 1000;
 
+  /** Force-schedule an authentic Express Overtake loop-line hold at a given station. */
+  initiateOvertake(
+    stationId: string,
+    overtakingTrainId: string,
+    overtakingTrainName: string,
+    turnouts: TurnoutState[],
+    signals: SignalState[],
+  ): boolean {
+    const stn = STATIONS.find((st) => st.id === stationId && st.hasLoop);
+    if (!stn) return false;
+    this.activeOvertake = {
+      stationId: stn.id,
+      overtakingTrainId,
+      overtakingTrainName,
+      loopReleased: false,
+      announcedHold: false,
+      announcedClear: false,
+    };
+    const inPt = turnouts.find((t) => t.id === `PT_${stn.code}_IN`);
+    const outPt = turnouts.find((t) => t.id === `PT_${stn.code}_OUT`);
+    if (inPt) {
+      inPt.occupied = false;
+      inPt.position = 'REVERSE';
+      inPt.bladeAnim = 1;
+      inPt.routeLockedByTrainId = 'PLAYER';
+    }
+    if (outPt) {
+      outPt.occupied = false;
+      outPt.position = 'NORMAL';
+      outPt.routeLockedByTrainId = null;
+    }
+    const homeSig = signals.find((sg) => sg.id === `SIG_${stn.code}_HOME`);
+    const loopStartSig = signals.find((sg) => sg.id === `SIG_${stn.code}_LSTRT`);
+    if (homeSig) {
+      homeSig.defectiveForcedRed = false;
+      homeSig.aspect = 'YELLOW';
+      homeSig.feather = inPt ? resolveFeather(inPt) : 'RIGHT';
+    }
+    if (loopStartSig) {
+      loopStartSig.defectiveForcedRed = false;
+      loopStartSig.aspect = 'RED';
+    }
+    return true;
+  }
+
   step(
     playerS: number,
     playerTrack: LineTrackId,
@@ -126,28 +171,37 @@ export class SectionDispatcher {
             homeSig.aspect = 'YELLOW';
           }
         } else if (!this.activeOvertake.announcedClear) {
-          this.activeOvertake.announcedClear = true;
-          this.activeOvertake.loopReleased = true;
           if (inPt && !inPt.occupied) inPt.position = 'NORMAL';
           if (outPt && !outPt.occupied) outPt.position = 'REVERSE';
-          if (loopStartSig) loopStartSig.aspect = 'YELLOW';
-          emitRadio({
-            id: ++this.radioCounter,
-            role: 'SCOR',
-            sender: 'Section Controller',
-            text: `${this.activeOvertake.overtakingTrainName} cleared Main Line. ${stn.name} Loop Starter cleared — proceed onto Main Line!`,
-            priority: 6,
-            timestampSec: simTimeSec,
-            speak: true,
-            durationSec: 6.5,
-          });
+          const outReady = !outPt || outPt.position === 'REVERSE';
+          if (outReady) {
+            this.activeOvertake.announcedClear = true;
+            this.activeOvertake.loopReleased = true;
+            if (loopStartSig) loopStartSig.aspect = 'YELLOW';
+            emitRadio({
+              id: ++this.radioCounter,
+              role: 'SCOR',
+              sender: 'Section Controller',
+              text: `${this.activeOvertake.overtakingTrainName} cleared Main Line. ${stn.name} Loop Starter cleared — proceed onto Main Line!`,
+              priority: 6,
+              timestampSec: simTimeSec,
+              speak: true,
+              durationSec: 6.5,
+            });
+          } else if (loopStartSig) {
+            loopStartSig.aspect = 'RED';
+          }
         } else if (playerS > stn.loopEndS + 120) {
           if (outPt && !outPt.occupied) {
             outPt.position = 'NORMAL';
             outPt.routeLockedByTrainId = null;
           }
           if (inPt) inPt.routeLockedByTrainId = null;
+          if (loopStartSig) loopStartSig.aspect = 'RED';
           this.activeOvertake = null;
+        } else {
+          if (inPt && !inPt.occupied && inPt.position !== 'NORMAL') inPt.position = 'NORMAL';
+          if (outPt && !outPt.occupied && outPt.position !== 'REVERSE') outPt.position = 'REVERSE';
         }
       }
     }
@@ -183,6 +237,20 @@ export class SectionDispatcher {
         sig.feather = diverging ? resolveFeather(linkedPt) : 'NONE';
       }
       nextAspect = sig.aspect;
+    }
+
+    // Keep defective DN_FAST signals at RED until T/369(3b) / Calling-On authority
+    const dnFastSignals = signals
+      .filter((sg) => sg.direction === 1 && sg.trackId === 'DN_FAST')
+      .sort((a, b) => b.s - a.s);
+    let nextFastAspect: SignalState['aspect'] = 'GREEN';
+    for (const sig of dnFastSignals) {
+      const blockEnd = sig.s + 1200;
+      const aiAhead = aiTrains.some(
+        (ai) => ai.trackId === 'DN_FAST' && ai.s > sig.s && ai.s - ai.lengthM < blockEnd,
+      );
+      sig.aspect = resolveMaclsAspect(aiAhead, nextFastAspect, sig.defectiveForcedRed, false);
+      nextFastAspect = sig.aspect;
     }
   }
 }

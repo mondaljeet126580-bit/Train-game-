@@ -79,6 +79,7 @@ async function bootstrap() {
         sim.loadScenario(scen);
         vehicleView.buildPlayerConsist(scen.locoType, scen.coachTypes);
         interiorStreamer.reset();
+        walkCtrl.setCoachTypes(scen.coachTypes);
         walkCtrl.returnToCab();
         camMgr.setMode('CAB', walkCtrl);
         origin.reset();
@@ -100,6 +101,7 @@ async function bootstrap() {
       onAckVcd: () => sim.acknowledgeVcd(),
       onCycleCamera: (mode?: CameraMode) => {
         const target = mode ?? 'CAB';
+        walkCtrl.setCoachTypes(sim.scenario.coachTypes);
         camMgr.setMode(target, walkCtrl);
         // Auto-engage ALP Hold when stepping out of cab to walk coaches
         if (target === 'WALK' && !sim.alpAutoDrive) {
@@ -113,7 +115,14 @@ async function bootstrap() {
         camMgr.setMode('CAB', walkCtrl);
       },
       onTriggerIncident: (type) => sim.triggerIncident(type),
+      onScenarioTest: (testId) => {
+        sound.unlock();
+        sim.triggerScenarioTest(testId);
+      },
       onDispatchAlp: () => sim.dispatchAlpToActiveIncident(),
+      onInspectHotAxle: () => {
+        sim.inspectHotAxle();
+      },
       onResetAcpManual: () => {
         sim.resetAcpManual(walkCtrl.occupiedVehicleIdx);
       },
@@ -174,9 +183,18 @@ async function bootstrap() {
     origin.update(headPose.x, headPose.y, headPose.z);
 
     if (camMgr.mode === 'WALK') {
-      walkCtrl.step(hud.walkInput, snap.scenario.coachTypes.length, dt, () => {
-        interiorStreamer.reset();
-      });
+      walkCtrl.step(
+        hud.walkInput,
+        snap.scenario.coachTypes.length,
+        dt,
+        (newIdx) => {
+          interiorStreamer.reset();
+          if (newIdx < 0) {
+            camMgr.setMode('CAB', walkCtrl);
+          }
+        },
+        snap.scenario.coachTypes,
+      );
     }
 
     chunks.update(snap.physics.s, snap.fogActive, snap);

@@ -12,7 +12,7 @@ on:
       commit_to_repo:
         description: 'Commit optimized Blender GLBs into public/assets/models/ on main'
         required: false
-        default: 'false'
+        default: false
         type: boolean
 
 permissions:
@@ -27,6 +27,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -36,6 +39,14 @@ jobs:
 
       - name: Install npm dependencies (glTF Transform & validator)
         run: npm ci
+
+      - name: Validate Blender 4.2 Python syntax and banned 3.x APIs
+        run: |
+          python3 -m py_compile $(find scripts/blender -name '*.py')
+          if grep -rnE "use_auto_smooth|auto_smooth_angle|export_colors|Subsurface Color|\"Specular\"|'Specular'" scripts/blender --include='*.py'; then
+            echo "ERROR: Deprecated Blender 3.x API detected!"
+            exit 1
+          fi
 
       - name: Cache Blender 4.2.5 LTS
         id: cache-blender
@@ -61,17 +72,41 @@ jobs:
         run: |
           node scripts/optimize_glbs.mjs --in build/raw_glb --out public/assets/models --source blender-4.2
 
-      - name: Verify glTF node contracts and mobile budgets
+      - name: Verify glTF node contracts, byte sizes, and mobile VRAM budgets
         run: |
-          node scripts/verify_glb_contract.mjs --dir public/assets/models
+          node scripts/verify_glb_contract.mjs --dir public/assets/models --report build/vram_audit.json
 
-      - name: Upload optimized GLB artifact
+      - name: Publish GLB and VRAM audit summary
+        if: always()
+        run: |
+          if [ -f build/vram_audit.json ]; then
+            node <<'EOF'
+          const fs = require('node:fs');
+          const r = JSON.parse(fs.readFileSync('build/vram_audit.json', 'utf8'));
+          let md = '### Blender 4.2 GLB Contract & VRAM Audit\n\n';
+          md += `- **Passed:** ${r.passed ? 'YES' : 'NO'}\n`;
+          md += `- **Assets:** ${r.totalFiles}\n`;
+          md += `- **Total Tris:** ${r.totalTris}\n`;
+          md += `- **Total Size:** ${(r.totalBytes / 1024).toFixed(1)} KB\n`;
+          md += `- **Est. GPU VRAM:** ${r.totalEstimatedVramMb} / ${r.maxVramBudgetMb} MB\n\n`;
+          md += '| GLB | Nodes | Tris | Size (KB) | Tex | Est. VRAM (MB) |\n|---|---|---|---|---|---|\n';
+          for (const a of r.assets) {
+            md += `| \`${a.file}\` | ${a.nodes} | ${a.triangles}/${a.budgetTris} | ${(a.bytes / 1024).toFixed(1)} | ${a.textures} | ${(a.estimatedVramBytes / 1048576).toFixed(2)} |\n`;
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          EOF
+          fi
+
+      - name: Upload optimized GLB artifact and audit reports
         uses: actions/upload-artifact@v4
         with:
           name: bharat-rail-sim-blender-glbs
           path: |
             public/assets/models/**
             build/blender_audit.json
+            build/vram_audit.json
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Optionally commit optimized Blender GLBs
         if: github.event_name == 'workflow_dispatch' && inputs.commit_to_repo == true
@@ -79,5 +114,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/assets/models
-          git commit -m "chore(assets): update optimized Blender 4.2 LTS GLBs [CI]" || echo "No changes"
-          git push origin HEAD:main
+          if git diff --staged --quiet; then
+            echo "No GLB changes to commit."
+          else
+            git commit -m "chore(assets): update optimized Blender 4.2 LTS GLBs [CI]"
+            git push origin HEAD:main
+          fi

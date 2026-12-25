@@ -57,10 +57,14 @@ export function stepAlpAutoDrive(
   controls.hornHigh = false;
   controls.hornLow = false;
 
-  // Automatic Neutral Section handling
+  // Automatic Neutral Section handling — coast cleanly with DJ open
   if (ohe.neutralPhase === 'OPEN_DJ' || ohe.neutralPhase === 'DEAD_ZONE') {
     controls.throttle = 0;
     controls.vcbClosed = false;
+    controls.a9Position = Math.max(0, controls.a9Position - 1.5 * dt);
+    return {
+      alertText: ohe.neutralPhase === 'OPEN_DJ' ? 'ALP: Neutral Section — DJ Opened' : 'ALP: Coasting through Dead Zone',
+    };
   } else if (ohe.neutralPhase === 'CLOSE_DJ' || ohe.neutralPhase === 'CLEAR') {
     if (!controls.vcbClosed && ohe.lineVoltageKv >= 17.5 && !brakes.vcdPenalty) {
       controls.vcbClosed = true;
@@ -105,8 +109,14 @@ export function stepAlpAutoDrive(
       controls.a9Position = Math.min(0.85, Math.abs(err) / 38);
     }
   } else {
-    controls.a9Position = Math.max(0, controls.a9Position - 1.5 * dt);
-    controls.throttle *= 1 - Math.min(1, dt * 1.2);
+    if (targetKmh <= 0.5 && speedKmh < 3) {
+      // Hold train firmly at Red signal / station stop even on steep Ghat gradients
+      controls.throttle = 0;
+      controls.a9Position = Math.max(controls.a9Position, 0.55);
+    } else {
+      controls.a9Position = Math.max(0, controls.a9Position - 1.5 * dt);
+      controls.throttle *= 1 - Math.min(1, dt * 1.2);
+    }
   }
 
   return { alertText: null };

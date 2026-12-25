@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CoachType } from '@sim/types';
 
 export interface WalkInput {
   moveX: number; // -1..1 strafe
@@ -19,8 +20,12 @@ export class WalkController {
   public yaw = 0;
   public pitch = 0;
   public sitting = false;
-  public coachLabel = 'WAP-7 Cab';
+  public coachLabel = 'Loco Cab';
+  public compactLabel = 'Walk: CAB';
 
+  private coachTypes: CoachType[] = [];
+  private preSitYaw = Math.PI;
+  private preSitPitch = -0.05;
   private readonly keys = new Set<string>();
   private readonly eyeHeightLhb = 2.94; // 1.32m floor + 1.62m eye
   private readonly eyeHeightCab = 2.82;
@@ -39,6 +44,11 @@ export class WalkController {
     }
   }
 
+  setCoachTypes(coachTypes: CoachType[]): void {
+    this.coachTypes = coachTypes.slice();
+    this.updateLabel();
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
     this.keys.add(e.code);
   };
@@ -47,9 +57,11 @@ export class WalkController {
     this.keys.delete(e.code);
   };
 
-  enterWalkModeFromCab(): void {
+  enterWalkModeFromCab(coachTypes?: CoachType[]): void {
+    if (coachTypes) this.coachTypes = coachTypes.slice();
     this.occupiedVehicleIdx = 0; // Start entering Coach #1 front vestibule
-    this.localPos.set(0, this.eyeHeightLhb, -10.8);
+    const halfCoach = this.getHalfLength(0);
+    this.localPos.set(0, this.eyeHeightLhb, -(halfCoach - 0.95));
     this.yaw = Math.PI; // looking down the coach aisle toward +Z
     this.pitch = -0.05;
     this.sitting = false;
@@ -63,17 +75,27 @@ export class WalkController {
     this.pitch = -0.06;
     this.sitting = false;
     this.coachLabel = 'Loco Cab';
+    this.compactLabel = 'Walk: CAB';
   }
 
   toggleSitOnBerth(): void {
+    if (this.occupiedVehicleIdx < 0) return;
+    const cType = this.coachTypes[this.occupiedVehicleIdx];
+    if (cType === 'BOXN') return;
     this.sitting = !this.sitting;
     if (this.sitting) {
-      this.localPos.x = 1.02;
-      this.localPos.y = 2.38; // seated eye height looking out window
+      this.preSitYaw = this.yaw;
+      this.preSitPitch = this.pitch;
+      // Clamp away from vestibule doorways so camera sits cleanly beside a berth window
+      const safeZ = Math.max(-9.0, Math.min(9.0, this.localPos.z));
+      this.localPos.set(1.02, 2.38, safeZ);
       this.yaw = -Math.PI / 2;
+      this.pitch = -0.04;
     } else {
       this.localPos.x = 0.0;
       this.localPos.y = this.eyeHeightLhb;
+      this.yaw = this.preSitYaw;
+      this.pitch = this.preSitPitch;
     }
   }
 
@@ -82,7 +104,11 @@ export class WalkController {
     coachCount: number,
     dt: number,
     onCoachChanged?: (newIdx: number) => void,
+    coachTypes?: CoachType[],
   ): void {
+    if (coachTypes) this.coachTypes = coachTypes.slice();
+    const clampedDt = Math.min(0.05, Math.max(0, dt));
+
     this.yaw -= input.lookYawDelta;
     this.pitch = Math.max(-0.95, Math.min(0.95, this.pitch - input.lookPitchDelta));
 
@@ -91,6 +117,8 @@ export class WalkController {
         this.sitting = false;
         this.localPos.x = 0;
         this.localPos.y = this.eyeHeightLhb;
+        this.yaw = this.preSitYaw;
+        this.pitch = this.preSitPitch;
       } else {
         return;
       }
@@ -104,8 +132,8 @@ export class WalkController {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) kx += 1;
 
     const mag = Math.hypot(kx, kz);
-    if (mag > 0.01) {
-      const norm = Math.min(1, mag) * 2.8 * dt;
+    if (mag > 0.01 && clampedDt > 0) {
+      const norm = Math.min(1, mag) * 2.8 * clampedDt;
       const nx = kx / mag;
       const nz = kz / mag;
       const sinY = Math.sin(this.yaw);
@@ -118,12 +146,13 @@ export class WalkController {
     this.localPos.x = Math.max(-0.52, Math.min(0.52, this.localPos.x));
     this.localPos.y = this.occupiedVehicleIdx < 0 ? this.eyeHeightCab : this.eyeHeightLhb;
 
-    const halfCoach = 11.77;
-    if (this.occupiedVehicleIdx >= 0) {
+    if (this.occupiedVehicleIdx >= 0 && coachCount > 0) {
+      const halfCoach = this.getHalfLength(this.occupiedVehicleIdx);
       if (this.localPos.z < -halfCoach) {
         if (this.occupiedVehicleIdx > 0) {
           this.occupiedVehicleIdx--;
-          this.localPos.z = halfCoach - 0.35;
+          const prevHalf = this.getHalfLength(this.occupiedVehicleIdx);
+          this.localPos.z = prevHalf - 0.55;
           this.updateLabel();
           onCoachChanged?.(this.occupiedVehicleIdx);
         } else {
@@ -131,15 +160,18 @@ export class WalkController {
           this.returnToCab();
           onCoachChanged?.(-1);
         }
-      } else if (this.localPos.z > halfCoach) {
-        if (this.occupiedVehicleIdx < coachCount - 1) {
+      } else if (this.occupiedVehicleIdx < coachCount - 1) {
+        if (this.localPos.z > halfCoach) {
           this.occupiedVehicleIdx++;
-          this.localPos.z = -halfCoach + 0.35;
+          const nextHalf = this.getHalfLength(this.occupiedVehicleIdx);
+          this.localPos.z = -(nextHalf - 0.55);
           this.updateLabel();
           onCoachChanged?.(this.occupiedVehicleIdx);
-        } else {
-          this.localPos.z = halfCoach - 0.18;
         }
+      } else {
+        // Smooth clamp inside rear bulkhead of Guard Van SLR (zero snapback jitter)
+        const rearStop = this.coachTypes[this.occupiedVehicleIdx] === 'SLR' ? 0.85 : 0.35;
+        this.localPos.z = Math.min(this.localPos.z, halfCoach - rearStop);
       }
     }
   }
@@ -158,8 +190,30 @@ export class WalkController {
     cam.rotation.set(this.pitch, this.yaw, 0);
   }
 
+  private getHalfLength(idx: number): number {
+    return this.coachTypes[idx] === 'BOXN' ? 5.3 : 11.77;
+  }
+
   private updateLabel(): void {
-    this.coachLabel =
-      this.occupiedVehicleIdx < 0 ? 'Loco Cab' : `Coach #${this.occupiedVehicleIdx + 1}`;
+    if (this.occupiedVehicleIdx < 0) {
+      this.coachLabel = 'Loco Cab';
+      this.compactLabel = 'Walk: CAB';
+      return;
+    }
+    const num = this.occupiedVehicleIdx + 1;
+    const t = this.coachTypes[this.occupiedVehicleIdx];
+    if (t === 'SLR') {
+      this.coachLabel = `Coach #${num} · Guard SLR`;
+      this.compactLabel = `Walk: SLR`;
+    } else if (t === 'BOXN') {
+      this.coachLabel = `Wagon #${num} · BOXN`;
+      this.compactLabel = `Walk: W${num}`;
+    } else if (t) {
+      this.coachLabel = `Coach #${num} · ${t}`;
+      this.compactLabel = `Walk: #${num} ${t}`;
+    } else {
+      this.coachLabel = `Coach #${num}`;
+      this.compactLabel = `Walk: #${num}`;
+    }
   }
 }

@@ -5,6 +5,7 @@ import type {
   QualityPreset,
   RadioMessage,
   ScenarioConfig,
+  ScenarioTestId,
   SimSnapshot,
   TimeOfDayPreset,
   WeatherMode,
@@ -29,7 +30,9 @@ export interface HudCallbacks {
   onToggleAlpHold: () => void;
   onReturnToCab: () => void;
   onTriggerIncident: (type: IncidentType) => void;
+  onScenarioTest: (testId: ScenarioTestId) => void;
   onDispatchAlp: () => void;
+  onInspectHotAxle: () => void;
   onResetAcpManual: () => void;
   onToggleSit: () => void;
   onAckAuthority: () => void;
@@ -38,6 +41,13 @@ export interface HudCallbacks {
 }
 
 const CAM_ORDER: CameraMode[] = ['CAB', 'WALK', 'EXTERIOR', 'TRACKSIDE', 'OVERHEAD'];
+const CAM_SHORT: Record<CameraMode, string> = {
+  CAB: 'CAB',
+  WALK: 'WALK',
+  EXTERIOR: 'EXT',
+  TRACKSIDE: 'TRK',
+  OVERHEAD: 'OVH',
+};
 
 /** Vanilla CSS Mobile-First Landscape HUD & Scenario Launcher. */
 export class HudApp {
@@ -62,16 +72,27 @@ export class HudApp {
   private sigFeather!: HTMLElement;
   private sigDist!: HTMLElement;
   private fogPassEl!: HTMLElement;
+  private nsBarEl!: HTMLElement;
+  private slipBarEl!: HTMLElement;
+  private penaltyToastEl!: HTMLElement;
   private radioEl!: HTMLElement;
   private authEl!: HTMLElement;
   private drawerEl!: HTMLElement;
   private perfEl!: HTMLElement;
   private vcdBtn!: HTMLButtonElement;
+  private sandBtn!: HTMLButtonElement;
   private alpBtn!: HTMLButtonElement;
   private camBtn!: HTMLButtonElement;
+  private vcbDrawerBtn!: HTMLButtonElement;
+  private pantoDrawerBtn!: HTMLButtonElement;
+  private hotelDrawerBtn!: HTMLButtonElement;
+  private inspectAxleBtn!: HTMLButtonElement;
   private walkControlsEl!: HTMLElement;
   private cabControlsLeft!: HTMLElement;
   private cabControlsRight!: HTMLElement;
+  private walkCoachChip!: HTMLElement;
+  private walkSitBtn!: HTMLButtonElement;
+  private walkAcpHint!: HTMLElement;
   private walkPromptEl!: HTMLButtonElement;
   private throttleVal!: HTMLElement;
   private a9Val!: HTMLElement;
@@ -81,6 +102,7 @@ export class HudApp {
   private sa9Slider!: HTMLInputElement;
 
   private activeRadio: RadioMessage | null = null;
+  private lastControls: SimSnapshot['controls'] | null = null;
   private muted = false;
   private currentCam: CameraMode = 'CAB';
   private touchOrbitCallback?: (dx: number, dy: number) => void;
@@ -227,32 +249,55 @@ export class HudApp {
 
         <div class="top-alerts-stack">
           <div id="fogpass-bar" class="fogpass-bar hidden tabular">FOG PASS ACTIVE (&le;60 km/h)</div>
+          <div id="ns-bar" class="ns-bar hidden tabular">NEUTRAL SECTION</div>
+          <div id="slip-bar" class="slip-bar hidden tabular">WHEEL SLIP — ENGAGE SANDER</div>
+          <div id="penalty-toast" class="penalty-toast hidden tabular"></div>
           <div id="radio-subtitle" class="radio-subtitle hidden"></div>
         </div>
         <div id="authority-card" class="authority-card hidden"></div>
 
-        <!-- Ops / Incident Trigger Drawer -->
-        <aside id="hud-drawer" class="hud-drawer hidden">
-          <h3>Real-Life Incident Director</h3>
-          <div class="drawer-grid">
-            <button class="hud-btn danger" data-inc="LC_GATE_HAZARD">LC Gate Open</button>
-            <button class="hud-btn danger" data-inc="ACP">Pull ACP Chain</button>
-            <button class="hud-btn amber" data-inc="SIGNAL_FAILURE">Defective Red</button>
-            <button class="hud-btn amber" data-inc="TRACK_OBSTRUCTION">Obstruction</button>
-            <button class="hud-btn danger" data-inc="HOT_AXLE_SMOKE">Hot Axle Smoke</button>
-            <button class="hud-btn" data-inc="OHE_FAILURE_AND_FOG">OHE / Dense Fog</button>
+        <!-- Scenario / Emergency Test Menu (scrollable Ops Drawer) -->
+        <aside id="hud-drawer" class="hud-drawer hidden" aria-label="Scenario and Emergency Test Menu">
+          <div class="drawer-header">
+            <h3>Scenario / Emergency Tests</h3>
+            <button id="btn-close-drawer" class="drawer-close" type="button" aria-label="Close Ops menu">&times;</button>
           </div>
-          <div class="drawer-grid" style="margin-top:4px;">
-            <button class="hud-btn" id="btn-dispatch-alp">Dispatch ALP</button>
-            <button class="hud-btn" id="btn-reset-emg">Release Emg</button>
-            <button class="hud-btn" id="btn-toggle-vcb">Toggle BLDJ/VCB</button>
-            <button class="hud-btn" id="btn-toggle-panto">Toggle ZPT Panto</button>
-            <button class="hud-btn" id="btn-weather-sun">Sunny</button>
-            <button class="hud-btn" id="btn-weather-rain">Monsoon</button>
-            <button class="hud-btn" id="btn-weather-fog">Fog</button>
-            <button class="hud-btn" id="btn-mute">Audio: ON</button>
+          <div class="drawer-scroll">
+            <div class="drawer-section-label">On-Demand Real-Life Scenarios</div>
+            <div class="drawer-grid">
+              <button class="hud-btn danger drawer-btn" type="button" data-test="LC_GATE_OPEN">LC Gate Open<small>Stalled truck &amp; Red</small></button>
+              <button class="hud-btn danger drawer-btn" type="button" data-test="ACP">ACP Chain Pull<small>Coach BP drop</small></button>
+              <button class="hud-btn amber drawer-btn" type="button" data-test="EXPRESS_OVERTAKE">Express Overtake<small>Loop hold &rarr; Pass</small></button>
+              <button class="hud-btn amber drawer-btn" type="button" data-test="NEUTRAL_SECTION">Neutral Section<small>500m / OPEN DJ / Arc</small></button>
+              <button class="hud-btn amber drawer-btn" type="button" data-test="DEFECTIVE_RED">Defective Red<small>Calling-On &amp; T/369</small></button>
+              <button class="hud-btn danger drawer-btn" type="button" data-test="HOT_AXLE_SMOKE">Hot Axle Smoke<small>SM Red Flag stop</small></button>
+              <button class="hud-btn amber drawer-btn" type="button" data-test="CATTLE">Cattle on Track<small>Whistle to scatter</small></button>
+              <button class="hud-btn danger drawer-btn" type="button" data-test="FALLEN_TREE">Fallen Tree<small>Dead stop clears</small></button>
+              <button class="hud-btn danger drawer-btn" type="button" data-test="LANDSLIDE">Ghat Landslide<small>Boulder debris</small></button>
+              <button class="hud-btn drawer-btn" type="button" data-test="MONSOON_SLIP">Monsoon Slip<small>Wheel-slip + Sand</small></button>
+              <button class="hud-btn drawer-btn" type="button" data-test="FOG_DETONATORS">Fog + Detonators<small>&lt;180m BANG-BANG</small></button>
+              <button class="hud-btn drawer-btn" type="button" data-test="OHE_OUTAGE">OHE Grid Outage<small>25kV coast test</small></button>
+            </div>
+            <div class="drawer-section-label">Crew &amp; Loco Systems</div>
+            <div class="drawer-grid">
+              <button class="hud-btn" type="button" id="btn-dispatch-alp">Dispatch ALP</button>
+              <button class="hud-btn" type="button" id="btn-inspect-axle">Inspect Hot Axle</button>
+              <button class="hud-btn" type="button" id="btn-reset-emg">Release Emg</button>
+              <button class="hud-btn" type="button" id="btn-toggle-vcb">BLDJ/VCB: ON</button>
+              <button class="hud-btn" type="button" id="btn-toggle-panto">ZPT Panto: UP</button>
+              <button class="hud-btn" type="button" id="btn-toggle-hotel">Hotel Load: ON</button>
+            </div>
+            <div class="drawer-section-label">Weather &amp; Audio</div>
+            <div class="drawer-grid drawer-grid-3">
+              <button class="hud-btn" type="button" id="btn-weather-sun">Sunny</button>
+              <button class="hud-btn" type="button" id="btn-weather-rain">Monsoon</button>
+              <button class="hud-btn" type="button" id="btn-weather-fog">Fog</button>
+            </div>
+            <div class="drawer-grid" style="margin-top:4px;">
+              <button class="hud-btn" type="button" id="btn-mute">Audio: ON</button>
+              <button class="btn-secondary drawer-menu-btn" type="button" id="btn-menu">Change Scenario</button>
+            </div>
           </div>
-          <button class="btn-secondary" id="btn-menu" style="margin-top:4px;width:100%;">Change Scenario</button>
         </aside>
 
         <!-- Cab Left Thumb Zone -->
@@ -305,7 +350,12 @@ export class HudApp {
         <div id="walk-ui" class="hidden">
           <div class="walk-crosshair"></div>
           <div id="walk-joystick" class="walk-joystick-zone"><div id="walk-knob" class="walk-joystick-knob"></div></div>
-          <button id="walk-prompt" class="walk-prompt" type="button">Return to Cab</button>
+          <div class="walk-bar" id="walk-bar">
+            <span id="walk-coach-chip" class="walk-coach-chip tabular">Coach #1 · GS</span>
+            <button id="walk-sit-btn" class="hud-btn" type="button">Sit Berth</button>
+            <span id="walk-acp-hint" class="walk-acp-hint hidden tabular"></span>
+            <button id="walk-prompt" class="walk-prompt" type="button">Return Cab</button>
+          </div>
         </div>
 
         <div id="perf-pill" class="perf-pill tabular">FPS -- · Tris -- · DC --</div>
@@ -329,16 +379,27 @@ export class HudApp {
     this.sigFeather = this.root.querySelector('#sig-feather')!;
     this.sigDist = this.root.querySelector('#sig-dist')!;
     this.fogPassEl = this.root.querySelector('#fogpass-bar')!;
+    this.nsBarEl = this.root.querySelector('#ns-bar')!;
+    this.slipBarEl = this.root.querySelector('#slip-bar')!;
+    this.penaltyToastEl = this.root.querySelector('#penalty-toast')!;
     this.radioEl = this.root.querySelector('#radio-subtitle')!;
     this.authEl = this.root.querySelector('#authority-card')!;
     this.drawerEl = this.root.querySelector('#hud-drawer')!;
     this.perfEl = this.root.querySelector('#perf-pill')!;
     this.vcdBtn = this.root.querySelector('#btn-vcd')!;
+    this.sandBtn = this.root.querySelector('#btn-sand')!;
     this.alpBtn = this.root.querySelector('#btn-alp')!;
     this.camBtn = this.root.querySelector('#btn-cam')!;
+    this.vcbDrawerBtn = this.root.querySelector('#btn-toggle-vcb')!;
+    this.pantoDrawerBtn = this.root.querySelector('#btn-toggle-panto')!;
+    this.hotelDrawerBtn = this.root.querySelector('#btn-toggle-hotel')!;
+    this.inspectAxleBtn = this.root.querySelector('#btn-inspect-axle')!;
     this.walkControlsEl = this.root.querySelector('#walk-ui')!;
     this.cabControlsLeft = this.root.querySelector('#cab-left')!;
     this.cabControlsRight = this.root.querySelector('#cab-right')!;
+    this.walkCoachChip = this.root.querySelector('#walk-coach-chip')!;
+    this.walkSitBtn = this.root.querySelector('#walk-sit-btn')!;
+    this.walkAcpHint = this.root.querySelector('#walk-acp-hint')!;
     this.walkPromptEl = this.root.querySelector('#walk-prompt')!;
     this.throttleVal = this.root.querySelector('#val-throttle')!;
     this.a9Val = this.root.querySelector('#val-a9')!;
@@ -409,9 +470,19 @@ export class HudApp {
     this.root.querySelector('#btn-drawer')!.addEventListener('click', () => {
       this.drawerEl.classList.toggle('hidden');
     });
+    this.root.querySelector('#btn-close-drawer')!.addEventListener('click', () => {
+      this.drawerEl.classList.add('hidden');
+    });
     this.root.querySelector('#btn-emergency')!.addEventListener('click', () => this.cb.onEmergencyBrake());
     this.root.querySelector('#btn-reset-emg')!.addEventListener('click', () => this.cb.onResetEmergency());
-    this.root.querySelector('#btn-dispatch-alp')!.addEventListener('click', () => this.cb.onDispatchAlp());
+    this.root.querySelector('#btn-dispatch-alp')!.addEventListener('click', () => {
+      this.cb.onDispatchAlp();
+      this.drawerEl.classList.add('hidden');
+    });
+    this.inspectAxleBtn.addEventListener('click', () => {
+      this.cb.onInspectHotAxle();
+      this.drawerEl.classList.add('hidden');
+    });
     this.root.querySelector('#btn-menu')!.addEventListener('click', () => {
       this.drawerEl.classList.add('hidden');
       this.showLauncher();
@@ -426,6 +497,13 @@ export class HudApp {
       muteBtn.textContent = this.muted ? 'Audio: OFF' : 'Audio: ON';
     });
 
+    this.root.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.cb.onScenarioTest(btn.dataset.test as ScenarioTestId);
+        this.drawerEl.classList.add('hidden');
+      });
+    });
+
     this.root.querySelectorAll<HTMLButtonElement>('[data-inc]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.cb.onTriggerIncident(btn.dataset.inc as IncidentType);
@@ -433,10 +511,12 @@ export class HudApp {
       });
     });
 
-    // Quick state toggles wired via dataset callbacks
+    // Quick state toggles reading true sim control state (prevents stale drawer toggle bugs)
     const toggleFlag = (sel: string, key: keyof SimSnapshot['controls']) => {
       this.root.querySelector(sel)!.addEventListener('click', () => {
-        const cur = (this.root.querySelector(sel) as HTMLElement).classList.contains('active');
+        const cur = this.lastControls
+          ? Boolean(this.lastControls[key])
+          : (this.root.querySelector(sel) as HTMLElement).classList.contains('active');
         this.cb.onControlsChange({ [key]: !cur } as Partial<SimSnapshot['controls']>);
       });
     };
@@ -448,9 +528,12 @@ export class HudApp {
     toggleFlag('#btn-vcb-q', 'vcbClosed');
     toggleFlag('#btn-toggle-vcb', 'vcbClosed');
     toggleFlag('#btn-toggle-panto', 'pantographUp');
+    toggleFlag('#btn-toggle-hotel', 'hotelLoadOn');
 
+    this.walkSitBtn.addEventListener('click', () => this.cb.onToggleSit());
     this.walkPromptEl.addEventListener('click', () => {
       if (this.walkPromptEl.dataset.action === 'acp') this.cb.onResetAcpManual();
+      else if (this.walkPromptEl.dataset.action === 'axle') this.cb.onInspectHotAxle();
       else this.cb.onReturnToCab();
     });
 
@@ -460,11 +543,12 @@ export class HudApp {
     let joyPid: number | null = null;
     const updateJoy = (e: PointerEvent) => {
       const r = joy.getBoundingClientRect();
-      const dx = Math.max(-36, Math.min(36, e.clientX - (r.left + r.width / 2)));
-      const dy = Math.max(-36, Math.min(36, e.clientY - (r.top + r.height / 2)));
+      const maxR = Math.max(28, r.width * 0.34);
+      const dx = Math.max(-maxR, Math.min(maxR, e.clientX - (r.left + r.width / 2)));
+      const dy = Math.max(-maxR, Math.min(maxR, e.clientY - (r.top + r.height / 2)));
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      this.walkInput.moveX = dx / 36;
-      this.walkInput.moveZ = dy / 36;
+      this.walkInput.moveX = dx / maxR;
+      this.walkInput.moveZ = dy / maxR;
     };
     joy.addEventListener('pointerdown', (e) => { joyPid = e.pointerId; joy.setPointerCapture(e.pointerId); updateJoy(e); });
     joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyPid) updateJoy(e); });
@@ -502,6 +586,7 @@ export class HudApp {
 
   update(snap: SimSnapshot, camMode: CameraMode, walkCtrl: WalkController, perf: PerfStats): void {
     this.currentCam = camMode;
+    this.lastControls = snap.controls;
     const speedKmh = Math.abs(snap.physics.speedMs) * 3.6;
     this.speedEl.textContent = String(Math.round(speedKmh));
     this.mpsEl.textContent = `MPS ${snap.speedLimitKmh}`;
@@ -531,6 +616,37 @@ export class HudApp {
       this.fogPassEl.classList.add('hidden');
     }
 
+    // Neutral Section alert strip
+    const ns = snap.ohe.neutralPhase;
+    if (ns !== 'CLEAR') {
+      this.nsBarEl.classList.remove('hidden');
+      this.nsBarEl.classList.toggle('urgent', ns === 'OPEN_DJ' || ns === 'DEAD_ZONE');
+      this.nsBarEl.classList.toggle('ok', ns === 'CLOSE_DJ');
+      if (ns === 'WARN_500' || ns === 'WARN_250') {
+        this.nsBarEl.textContent = `NS ${Math.round(snap.ohe.neutralDistanceM)}m · Prep OPEN DJ (BLDJ)`;
+      } else if (ns === 'OPEN_DJ') {
+        this.nsBarEl.textContent = snap.controls.vcbClosed
+          ? 'OPEN DJ (BLDJ) NOW! Dead zone ahead!'
+          : 'DJ OPEN — Coasting into Neutral Section';
+      } else if (ns === 'DEAD_ZONE') {
+        this.nsBarEl.textContent = 'NEUTRAL DEAD ZONE (0 kV) — Keep DJ OPEN';
+      } else {
+        this.nsBarEl.textContent = 'CLEAR — CLOSE DJ (BLDJ) NOW';
+      }
+    } else {
+      this.nsBarEl.classList.add('hidden');
+    }
+
+    // Monsoon wheel-slip alert strip
+    if (snap.physics.wheelSlipActive) {
+      this.slipBarEl.classList.remove('hidden');
+      this.slipBarEl.textContent = snap.controls.sanderActive
+        ? `WHEEL SLIP (${Math.round(snap.physics.slipRatio * 100)}%) · Sander ON — ease TE`
+        : `WHEEL SLIP (${Math.round(snap.physics.slipRatio * 100)}%) — Press SAND!`;
+    } else {
+      this.slipBarEl.classList.add('hidden');
+    }
+
     // Active controls sync (important when ALP Auto-Drive moves sliders!)
     if (snap.alpAutoDrive || document.activeElement !== this.throttleSlider) {
       this.throttleSlider.value = String(Math.round(snap.controls.throttle * 100));
@@ -542,15 +658,30 @@ export class HudApp {
     this.a9Val.textContent = snap.brakes.emergencyActive ? 'EMG' : `${Math.round(Math.min(1, snap.controls.a9Position) * 100)}%`;
     this.sa9Val.textContent = `${Math.round(snap.controls.sa9Position * 100)}%`;
 
-    this.root.querySelector('#btn-sand')!.classList.toggle('active', snap.controls.sanderActive);
+    this.sandBtn.classList.toggle('active', snap.controls.sanderActive);
+    this.sandBtn.classList.toggle('pulse', snap.physics.wheelSlipActive && !snap.controls.sanderActive);
     this.root.querySelector('#btn-wiper')!.classList.toggle('active', snap.controls.wipersOn);
     this.root.querySelector('#btn-headlight')!.classList.toggle('active', snap.controls.headlightOn);
     this.root.querySelector('#btn-doors')!.classList.toggle('active', snap.controls.doorsOpen);
     this.root.querySelector('#btn-panto-q')!.classList.toggle('active', snap.controls.pantographUp);
     this.root.querySelector('#btn-vcb-q')!.classList.toggle('active', snap.controls.vcbClosed);
+    this.vcbDrawerBtn.classList.toggle('active', snap.controls.vcbClosed);
+    this.vcbDrawerBtn.textContent = `BLDJ/VCB: ${snap.controls.vcbClosed ? 'ON' : 'OFF'}`;
+    this.pantoDrawerBtn.classList.toggle('active', snap.controls.pantographUp);
+    this.pantoDrawerBtn.textContent = `ZPT Panto: ${snap.controls.pantographUp ? 'UP' : 'DN'}`;
+    this.hotelDrawerBtn.classList.toggle('active', snap.controls.hotelLoadOn);
+    this.hotelDrawerBtn.textContent = `Hotel Load: ${snap.controls.hotelLoadOn ? 'ON' : 'OFF'}`;
+    this.root.querySelector('#btn-weather-sun')!.classList.toggle('active', snap.weather === 'SUNNY');
+    this.root.querySelector('#btn-weather-rain')!.classList.toggle('active', snap.weather === 'MONSOON');
+    this.root.querySelector('#btn-weather-fog')!.classList.toggle('active', snap.weather === 'FOG');
+    this.inspectAxleBtn.classList.toggle(
+      'amber',
+      snap.activeIncidents.some((i) => i.type === 'HOT_AXLE_SMOKE'),
+    );
+
     this.vcdBtn.classList.toggle('pulse', snap.brakes.vcdWarn || snap.brakes.vcdBuzzer);
     this.alpBtn.classList.toggle('active', snap.alpAutoDrive);
-    this.camBtn.textContent = camMode === 'WALK' ? walkCtrl.coachLabel : `Cam: ${camMode}`;
+    this.camBtn.textContent = camMode === 'WALK' ? walkCtrl.compactLabel : `Cam: ${CAM_SHORT[camMode]}`;
 
     // Toggle Walk UI vs Cab Thumb Zones
     const isWalk = camMode === 'WALK';
@@ -558,13 +689,42 @@ export class HudApp {
     this.cabControlsLeft.classList.toggle('hidden', isWalk);
     this.cabControlsRight.classList.toggle('hidden', isWalk);
     if (isWalk) {
-      const acpHere = snap.brakes.acpActiveCoach === walkCtrl.occupiedVehicleIdx;
-      this.walkPromptEl.dataset.action = acpHere ? 'acp' : 'cab';
-      this.walkPromptEl.textContent = acpHere
-        ? `Reset ACP Valve (Coach #${walkCtrl.occupiedVehicleIdx + 1})`
-        : snap.alpAlertText
-        ? `${snap.alpAlertText} [Return]`
-        : `Return to Cab (${walkCtrl.coachLabel})`;
+      this.walkCoachChip.textContent = walkCtrl.coachLabel;
+      const curType = snap.scenario.coachTypes[walkCtrl.occupiedVehicleIdx];
+      this.walkSitBtn.classList.toggle('hidden', curType === 'BOXN' || walkCtrl.occupiedVehicleIdx < 0);
+      this.walkSitBtn.classList.toggle('active', walkCtrl.sitting);
+      this.walkSitBtn.textContent = walkCtrl.sitting ? 'Stand' : 'Sit Berth';
+
+      const acpCoach = snap.brakes.acpActiveCoach;
+      const acpHere = acpCoach !== null && acpCoach === walkCtrl.occupiedVehicleIdx;
+      const hotAxleInc = snap.activeIncidents.find((i) => i.type === 'HOT_AXLE_SMOKE');
+      const hotAxleHere = hotAxleInc !== undefined && hotAxleInc.coachIndex === walkCtrl.occupiedVehicleIdx;
+
+      if (acpCoach !== null && !acpHere) {
+        const dir = acpCoach > walkCtrl.occupiedVehicleIdx ? '↓' : '↑';
+        this.walkAcpHint.classList.remove('hidden');
+        this.walkAcpHint.textContent = `ACP #${acpCoach + 1} ${dir}`;
+      } else if (hotAxleInc && !hotAxleHere) {
+        const dir = hotAxleInc.coachIndex > walkCtrl.occupiedVehicleIdx ? '↓' : '↑';
+        this.walkAcpHint.classList.remove('hidden');
+        this.walkAcpHint.textContent = `Hot Axle #${hotAxleInc.coachIndex + 1} ${dir}`;
+      } else {
+        this.walkAcpHint.classList.add('hidden');
+      }
+
+      if (acpHere) {
+        this.walkPromptEl.dataset.action = 'acp';
+        this.walkPromptEl.className = 'walk-prompt urgent';
+        this.walkPromptEl.textContent = `Reset ACP (#${walkCtrl.occupiedVehicleIdx + 1})`;
+      } else if (hotAxleHere) {
+        this.walkPromptEl.dataset.action = 'axle';
+        this.walkPromptEl.className = 'walk-prompt urgent';
+        this.walkPromptEl.textContent = `Inspect Axle (#${walkCtrl.occupiedVehicleIdx + 1})`;
+      } else {
+        this.walkPromptEl.dataset.action = 'cab';
+        this.walkPromptEl.className = 'walk-prompt';
+        this.walkPromptEl.textContent = snap.alpAlertText ? 'ALP Alert · Cab' : 'Return Cab';
+      }
     }
 
     // Authority card (T/409 or T/369(3b))
@@ -585,9 +745,17 @@ export class HudApp {
     this.walkInput.lookYawDelta = 0;
     this.walkInput.lookPitchDelta = 0;
 
+    // Score / Penalty Toast (separated from perf pill so it never widens into Emergency Brake)
+    if (snap.scorePenaltyText) {
+      this.penaltyToastEl.classList.remove('hidden');
+      this.penaltyToastEl.textContent = snap.scorePenaltyText;
+    } else {
+      this.penaltyToastEl.classList.add('hidden');
+    }
+
     // Performance Pill
     const trisK = (perf.triangles / 1000).toFixed(1);
-    const alertTag = snap.scorePenaltyText ? ` · ${snap.scorePenaltyText}` : this.activeRadio ? '' : '';
-    this.perfEl.textContent = `FPS ${perf.fps} · ${trisK}k tris · ${perf.drawCalls} DC · DPR ${perf.pixelRatio}${alertTag}`;
+    this.perfEl.textContent = `FPS ${perf.fps} · ${trisK}k tris · ${perf.drawCalls} DC · DPR ${perf.pixelRatio}`;
+    void this.activeRadio;
   }
 }

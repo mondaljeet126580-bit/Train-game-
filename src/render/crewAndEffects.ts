@@ -71,6 +71,7 @@ export class CrewAndEffects {
     }
 
     // 2. Pantograph electric arc flashover & rain sparks
+    locoGroup.updateWorldMatrix(true, false);
     const pantoWorld = new THREE.Vector3(0, 5.5, -5.85);
     locoGroup.localToWorld(pantoWorld);
     const arc = Math.max(snap.ohe.arcFlashIntensity, snap.ohe.sparkIntensity * 0.55);
@@ -103,13 +104,14 @@ export class CrewAndEffects {
           this.parent.add(mesh);
           this.obstacleMeshes.set(inc.id, mesh);
         }
-        const p = evaluateTrackPose(inc.s, 'DN_MAIN');
+        const p = evaluateTrackPose(inc.s, inc.trackId ?? snap.physics.trackId);
         const gp = this.origin.toGpu(p.x, p.y, p.z);
         mesh.position.set(gp.x, gp.y, gp.z);
         mesh.rotation.y = p.yaw;
       } else if (inc.type === 'HOT_AXLE_SMOKE') {
         const cGrp = coachGroups[inc.coachIndex];
         if (cGrp) {
+          cGrp.updateWorldMatrix(true, true);
           const em = cGrp.getObjectByName('HotAxle_Emitter_F') ?? cGrp;
           em.getWorldPosition(smokePos);
           smokeActive = true;

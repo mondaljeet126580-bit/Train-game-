@@ -17,7 +17,9 @@ from coaches.build_lhb_3a import build_lhb_3a
 from coaches.build_lhb_gs import build_lhb_gs
 from coaches.build_lhb_sl import build_lhb_sl
 from coaches.build_lhb_slr import build_lhb_slr
+from common.blender4_utils import clear_scene
 from common.contract import REQUIRED_NODES
+from common.procedural_textures import generate_ir_textures
 from infrastructure.build_ohe import build_ohe_assets
 from infrastructure.build_signals import build_signals
 from infrastructure.build_station import build_station_and_props
@@ -43,27 +45,33 @@ def parse_args():
 def main():
     args = parse_args()
     out_dir = os.path.abspath(args.out)
+    tex_dir = os.path.join(os.path.dirname(out_dir), "textures")
     os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(tex_dir, exist_ok=True)
+
+    # Pre-bake Indian Railways signage, dial atlas, LV board & plaque PNGs once
+    clear_scene()
+    tex_paths = generate_ir_textures(tex_dir)
     report = []
 
     if args.target in ("all", "loco"):
         for lod in (0, 1, 2):
-            report.append(build_wap7(out_dir, lod=lod))
-        report.append(build_wap7_cab(out_dir))
-        report.append(build_wdg4(out_dir))
-        report.append(build_emu(out_dir))
+            report.append(build_wap7(out_dir, lod=lod, tex_paths=tex_paths))
+        report.append(build_wap7_cab(out_dir, tex_paths=tex_paths))
+        report.append(build_wdg4(out_dir, tex_paths=tex_paths))
+        report.append(build_emu(out_dir, tex_paths=tex_paths))
 
     if args.target in ("all", "coaches"):
-        report.append(build_lhb_sl(out_dir))
-        report.append(build_lhb_3a(out_dir))
-        report.append(build_lhb_gs(out_dir))
-        report.append(build_lhb_slr(out_dir))
+        report.append(build_lhb_sl(out_dir, tex_paths=tex_paths))
+        report.append(build_lhb_3a(out_dir, tex_paths=tex_paths))
+        report.append(build_lhb_gs(out_dir, tex_paths=tex_paths))
+        report.append(build_lhb_slr(out_dir, tex_paths=tex_paths))
 
     if args.target in ("all", "infra"):
-        report.extend(build_ohe_assets(out_dir))
-        report.extend(build_turnouts(out_dir))
-        report.extend(build_signals(out_dir))
-        report.extend(build_station_and_props(out_dir))
+        report.extend(build_ohe_assets(out_dir, tex_paths=tex_paths))
+        report.extend(build_turnouts(out_dir, tex_paths=tex_paths))
+        report.extend(build_signals(out_dir, tex_paths=tex_paths))
+        report.extend(build_station_and_props(out_dir, tex_paths=tex_paths))
 
     # Strict contract verification inside Blender run
     missing = {}
@@ -76,12 +84,12 @@ def main():
 
     audit_path = os.path.join(os.path.dirname(out_dir), "blender_audit.json")
     with open(audit_path, "w", encoding="utf-8") as f:
-        json.dump({"assets": report, "missingNodes": missing}, f, indent=2)
+        json.dump({"assets": report, "textures": tex_paths, "missingNodes": missing}, f, indent=2)
 
     if missing:
         raise RuntimeError(f"Blender glTF contract check failed: {missing}")
 
-    print(f"[Bharat Rail Sim 3D] Exported {len(report)} GLBs to {out_dir}")
+    print(f"[Bharat Rail Sim 3D] Exported {len(report)} GLBs and {len(tex_paths)} textures to {out_dir}")
 
 
 if __name__ == "__main__":

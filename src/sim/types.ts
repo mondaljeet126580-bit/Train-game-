@@ -147,6 +147,7 @@ export interface IncidentState {
   active: boolean;
   stage: 'ALERT' | 'APPROACHING' | 'ACTION_REQUIRED' | 'RESOLVING' | 'CLEARED';
   s: number;
+  trackId?: LineTrackId;
   coachIndex: number;
   subKind?: 'CATTLE' | 'FALLEN_TREE' | 'BOULDER' | 'TRUCK' | 'AUTO' | 'OHE_OUTAGE' | 'DENSE_FOG';
   label: string;
@@ -157,6 +158,20 @@ export interface IncidentState {
   whistleAccumSec: number;
   speedCapKmh: number | null;
 }
+
+export type ScenarioTestId =
+  | 'LC_GATE_OPEN'
+  | 'ACP'
+  | 'EXPRESS_OVERTAKE'
+  | 'NEUTRAL_SECTION'
+  | 'DEFECTIVE_RED'
+  | 'HOT_AXLE_SMOKE'
+  | 'CATTLE'
+  | 'FALLEN_TREE'
+  | 'LANDSLIDE'
+  | 'MONSOON_SLIP'
+  | 'FOG_DETONATORS'
+  | 'OHE_OUTAGE';
 
 export type RadioRole = 'SM' | 'SCOR' | 'GUARD' | 'ALP' | 'EMERGENCY';
 

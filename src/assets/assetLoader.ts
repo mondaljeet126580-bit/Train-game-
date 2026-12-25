@@ -4,8 +4,12 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AssetManifest } from './assetManifest';
 
+// Animated, pivoted, or runtime-swapped nodes that must never be merged into static geometry.
+// Note: LED_Tube_*, Dial_Face_*, Coach_Board_*, Coach_Num_*, Switch_*, Button_*, Cab_Door_Exit, and
+// Marker_G/A are intentionally allowed to merge by material to hit the mobile <=150 DC budget
+// while staying swappable by material name (all locked names remain intact inside the .glb files).
 const PROTECTED_NAME_RE =
-  /^(Wheel_|Bogie_|Panto_|Door_|Fan_|Lever_|Valve_|Switch_|Needle_|Lamp_|Lens_|Feather_|Blade_|LC_Gate_|ACP_|Tail_Lamp_Mesh|LV_Board|Screen_DDU|Arm_Flag|Flag_|Torch_Mesh|Wiper_|Shell_Upper|Cab_Glass|Cab_Fan|HotAxle_Emitter_|Headlight_|Marker_|Crew_)/;
+  /^(Wheel_|Bogie_|Panto_|Door_|Fan_|Lever_|Valve_|Needle_|Lamp_VCD|Lamp_DJ|Lamp_LSSlip|Lamp_Panto|Lens_|Feather_L|Feather_R|Blade_|LC_Gate_|ACP_|Tail_Lamp_Mesh|LV_Board|Screen_DDU|Arm_|Flag_|Torch_Mesh|Wiper_|Shell_Upper|Cab_Glass|Cab_Fan|HotAxle_Emitter_|Headlight_Twin_|Marker_L|Marker_R|Flasher_|Station_Board|Crew_|Strobe_Lamp)/;
 
 function hasProtectedAncestor(obj: THREE.Object3D, stopAt: THREE.Object3D): boolean {
   let cur: THREE.Object3D | null = obj;
@@ -17,11 +21,11 @@ function hasProtectedAncestor(obj: THREE.Object3D, stopAt: THREE.Object3D): bool
 }
 
 /**
- * Merges static non-animated child Meshes under `container` grouped by material UUID.
- * Slashes draw calls dramatically (e.g., 130 coach meshes -> ~5 draw calls) while
+ * Merges static non-animated child Meshes under `container` grouped by material UUID + attribute layout.
+ * Slashes draw calls dramatically (e.g., 150 coach/cab/LC meshes -> ~8 draw calls) while
  * leaving every animated/pivoted node completely intact.
  */
-function mergeStaticContainer(container: THREE.Object3D): void {
+function mergeStaticContainer(container: THREE.Object3D, recursive = false): void {
   container.updateMatrixWorld(true);
   const invRoot = new THREE.Matrix4().copy(container.matrixWorld).invert();
   const buckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
@@ -30,8 +34,8 @@ function mergeStaticContainer(container: THREE.Object3D): void {
   container.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     if (Array.isArray(child.material)) return;
-    // Do not merge across sub-containers like Interior_Group or Shell_Ext
-    if (child.parent !== container) return;
+    if (!recursive && child.parent !== container) return;
+    if (child === container) return;
     if (PROTECTED_NAME_RE.test(child.name)) return;
     if (hasProtectedAncestor(child, container)) return;
 
@@ -39,7 +43,8 @@ function mergeStaticContainer(container: THREE.Object3D): void {
     const relMat = new THREE.Matrix4().multiplyMatrices(invRoot, child.matrixWorld);
     geo.applyMatrix4(relMat);
     const nonIdx = geo.index ? geo.toNonIndexed() : geo;
-    const key = child.material.uuid;
+    const attrSig = Object.keys(nonIdx.attributes).sort().join(',');
+    const key = `${child.material.uuid}|${attrSig}`;
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = { mat: child.material, geos: [] };
@@ -51,17 +56,27 @@ function mergeStaticContainer(container: THREE.Object3D): void {
 
   if (toRemove.length <= 1) return;
 
-  for (const m of toRemove) {
-    m.parent?.remove(m);
-  }
+  const built: THREE.Mesh[] = [];
+  let canCommit = true;
   for (const { mat, geos } of buckets.values()) {
     if (geos.length === 0) continue;
     const merged = mergeGeometries(geos, false);
-    if (!merged) continue;
+    if (!merged) {
+      canCommit = false;
+      break;
+    }
     const mesh = new THREE.Mesh(merged, mat);
     mesh.name = `Merged_${mat.name || 'Static'}`;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
+    built.push(mesh);
+  }
+  if (!canCommit) return;
+
+  for (const m of toRemove) {
+    m.parent?.remove(m);
+  }
+  for (const mesh of built) {
     container.add(mesh);
   }
 }
@@ -111,21 +126,35 @@ export class AssetLoader {
         }
       }
     });
+    scene.updateMatrixWorld(true);
 
-    // Safe draw-call batching inside static sub-containers (preserves all pivots!)
+    // Safe draw-call batching inside static sub-containers (preserves all animated pivots!)
     const shell = scene.getObjectByName('Shell_Ext');
     const interior = scene.getObjectByName('Interior_Group');
     const body = scene.getObjectByName('Body');
+    const cabRoot = scene.getObjectByName('Cab_Root');
+    const deskMain = scene.getObjectByName('Desk_Main');
     const root = scene.getObjectByName('Root');
-    if (shell) mergeStaticContainer(shell);
-    if (interior) mergeStaticContainer(interior);
-    if (body) mergeStaticContainer(body);
-    if (root && !shell && !body) mergeStaticContainer(root);
 
-    // Also collapse sub-meshes inside individual animated pivots (e.g., 3 wheel cylinders -> 1)
+    if (shell) mergeStaticContainer(shell, false);
+    if (interior) mergeStaticContainer(interior, false);
+    if (body) mergeStaticContainer(body, true);
+    if (cabRoot) mergeStaticContainer(cabRoot, false);
+    // Merge static switches/dials/bezels/buttons recursively inside Desk_Main (protects Lever/Valve/Needle/Screen/Lamps)
+    if (deskMain) mergeStaticContainer(deskMain, true);
+
+    if (root && !shell && !body && !cabRoot && filename !== 'obstacle_pack.glb') {
+      mergeStaticContainer(root, true);
+    }
+
+    // Collapse static meshes inside articulated pivots (wheelsets, fans, gangways, doors, wipers, crew, LC booms)
     scene.traverse((node) => {
-      if (/^(Wheel_|Fan_|LowerArm|UpperArm|CollectorHead)/.test(node.name)) {
-        mergeStaticContainer(node);
+      if (
+        /^(Wheel_|Fan_|LowerArm|UpperArm|CollectorHead|Insulators|Bogie_|LC_Gate_|Gangway_|Door_|Cab_Fan|Wiper_|Crew_LP|Crew_ALP)/.test(
+          node.name,
+        )
+      ) {
+        mergeStaticContainer(node, false);
       }
     });
 

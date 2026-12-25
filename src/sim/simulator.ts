@@ -4,7 +4,7 @@ import { stepAlpAutoDrive } from './alpAutoDrive';
 import { SectionDispatcher } from './dispatcher';
 import { IncidentDirector } from './incidentDirector';
 import { buildScenario, LOCO_SPECS } from './locoSpecs';
-import { createInitialOheState, stepOheSystem } from './ohe';
+import { createInitialOheState, DEFAULT_NEUTRAL_SECTIONS, stepOheSystem } from './ohe';
 import { computeConsistLengthM, createInitialPhysicsState, stepTrainPhysics } from './physics';
 import {
   checkSpad,
@@ -17,10 +17,12 @@ import type {
   AuthorityOrder,
   BrakeState,
   CabControls,
+  IncidentState,
   IncidentType,
   OheState,
   RadioMessage,
   ScenarioConfig,
+  ScenarioTestId,
   SignalState,
   SimSnapshot,
   TrainPhysicsState,
@@ -31,6 +33,8 @@ import {
   buildInitialSignals,
   buildInitialTurnouts,
   findNextStation,
+  LEVEL_CROSSINGS,
+  STATIONS,
 } from '@world/routeData';
 import { evaluateTrackPose, ROUTE_TOTAL_LENGTH_M } from '@world/trackMath';
 
@@ -159,8 +163,261 @@ export class RailSimulator {
     this.penaltyTimer = 4.5;
   }
 
-  triggerIncident(type: IncidentType): void {
-    this.incidentDirector.triggerIncident(type, this.makeIncidentCtx(0));
+  triggerIncident(type: IncidentType, subKindOverride?: IncidentState['subKind']): void {
+    this.incidentDirector.triggerIncident(type, this.makeIncidentCtx(0), subKindOverride);
+  }
+
+  inspectHotAxle(): boolean {
+    return this.incidentDirector.playerInspectHotAxle(this.makeIncidentCtx(0));
+  }
+
+  /** One-tap deterministic Scenario / Emergency Test Menu launcher. */
+  triggerScenarioTest(testId: ScenarioTestId): void {
+    const consistLen = computeConsistLengthM(this.scenario.locoType, this.scenario.coachTypes);
+    switch (testId) {
+      case 'LC_GATE_OPEN': {
+        this.incidentDirector.clearActiveType('LC_GATE_HAZARD', this.signals, this.brakes, this.ohe);
+        const lc =
+          LEVEL_CROSSINGS.find((l) => l.s > this.physics.s + 300) ??
+          LEVEL_CROSSINGS[0];
+        this.physics.trackId = 'DN_MAIN';
+        this.physics.s = lc.s - 470;
+        this.physics.speedMs = Math.max(12, Math.min(18, this.physics.speedMs || 16.5));
+        this.lastPassedSignal = null;
+        this.controls.reverser = 1;
+        this.controls.a9Position = 0;
+        this.controls.sa9Position = 0;
+        this.controls.throttle = 0.25;
+        this.brakes.emergencyActive = false;
+        this.brakes.bpLoco = 5.0;
+        this.lcGateClosedRatio[lc.id] = 0.05;
+        this.incidentDirector.triggerIncident('LC_GATE_HAZARD', this.makeIncidentCtx(0), 'TRUCK');
+        this.dispatcher.step(
+          this.physics.s,
+          this.physics.trackId,
+          this.scenario.priorityTier,
+          consistLen,
+          this.aiTrains,
+          this.signals,
+          this.turnouts,
+          this.simTimeSec,
+          (m) => this.emitRadio(m),
+          this.incidentDirector.forcedLcGateRedStationId,
+        );
+        break;
+      }
+      case 'ACP': {
+        this.incidentDirector.clearActiveType('ACP', this.signals, this.brakes, this.ohe);
+        this.incidentDirector.triggerIncident('ACP', this.makeIncidentCtx(0));
+        break;
+      }
+      case 'EXPRESS_OVERTAKE': {
+        // Drop Tier 1 Rajdhani to Tier 2 Mail so Express Overtake loop-line hold applies realistically
+        if (this.scenario.priorityTier === 1) {
+          this.scenario = { ...this.scenario, priorityTier: 2 };
+          this.emitRadio({
+            id: ++this.radioSeq,
+            role: 'SCOR',
+            sender: 'Section Controller',
+            text: `Priority temporarily adjusted to Tier 2 (Mail) for Express Overtake loop-line hold test.`,
+            priority: 6,
+            timestampSec: this.simTimeSec,
+            speak: false,
+            durationSec: 4.5,
+          });
+        }
+        this.incidentDirector.clearActiveType('LC_GATE_HAZARD', this.signals, this.brakes, this.ohe);
+        this.incidentDirector.clearActiveType('SIGNAL_FAILURE', this.signals, this.brakes, this.ohe);
+        const loopStn =
+          STATIONS.find((st) => st.hasLoop && st.loopStartS > this.physics.s + 220 && st.sEnd < 34000) ??
+          STATIONS[1];
+        this.physics.trackId = 'DN_MAIN';
+        this.physics.s = loopStn.loopStartS - 520;
+        this.physics.speedMs = Math.min(12.5, Math.max(8.3, this.physics.speedMs || 10.5));
+        this.lastPassedSignal = null;
+        this.controls.reverser = 1;
+        this.controls.a9Position = 0;
+        this.controls.sa9Position = 0;
+        this.controls.throttle = 0;
+        this.brakes.emergencyActive = false;
+        this.brakes.bpLoco = 5.0;
+
+        const overtakerTrack = loopStn.lines >= 3 ? 'DN_FAST' : 'DN_MAIN';
+        let overtaker = this.aiTrains.find((a) => a.id === 'AI_EXP_OVERTAKE');
+        if (!overtaker) {
+          overtaker = {
+            id: 'AI_EXP_OVERTAKE',
+            name: '12953 August Kranti Rajdhani',
+            tier: 1,
+            locoType: 'WAP7',
+            trackId: overtakerTrack,
+            s: this.physics.s - 340,
+            speedMs: 36.1,
+            direction: 1,
+            lengthM: 260,
+            coaches: 11,
+            honking: false,
+            state: 'OVERTAKING',
+          };
+          this.aiTrains.push(overtaker);
+        } else {
+          overtaker.trackId = overtakerTrack;
+          overtaker.s = this.physics.s - 340;
+          overtaker.speedMs = 36.1;
+          overtaker.direction = 1;
+          overtaker.state = 'OVERTAKING';
+        }
+        this.dispatcher.initiateOvertake(
+          loopStn.id,
+          overtaker.id,
+          overtaker.name,
+          this.turnouts,
+          this.signals,
+        );
+        this.dispatcher.step(
+          this.physics.s,
+          this.physics.trackId,
+          this.scenario.priorityTier,
+          consistLen,
+          this.aiTrains,
+          this.signals,
+          this.turnouts,
+          this.simTimeSec,
+          (m) => this.emitRadio(m),
+          this.incidentDirector.forcedLcGateRedStationId,
+        );
+        break;
+      }
+      case 'NEUTRAL_SECTION': {
+        const ns =
+          DEFAULT_NEUTRAL_SECTIONS.find((z) => z.startS > this.physics.s + 120) ??
+          DEFAULT_NEUTRAL_SECTIONS[0];
+        this.physics.trackId = 'DN_MAIN';
+        this.physics.s = ns.startS - 360;
+        this.physics.speedMs = 25.0; // ~90 km/h into 500m -> 250m -> OPEN DJ -> DEAD ZONE -> CLOSE DJ
+        this.lastPassedSignal = null;
+        this.ohe.gridPowerOutage = false;
+        this.ohe.vcbTrippedReason = null;
+        this.ohe.arcFlashIntensity = 0;
+        this.ohe.neutralPhase = 'WARN_500';
+        this.ohe.neutralDistanceM = 360;
+        this.controls.reverser = 1;
+        this.controls.pantographUp = true;
+        this.controls.vcbClosed = true;
+        this.controls.hotelLoadOn = true;
+        this.controls.a9Position = 0;
+        this.controls.sa9Position = 0;
+        this.controls.throttle = 0.65;
+        this.brakes.emergencyActive = false;
+        this.brakes.bpLoco = 5.0;
+        const spec = LOCO_SPECS[this.scenario.locoType];
+        this.emitRadio({
+          id: ++this.radioSeq,
+          role: 'ALP',
+          sender: 'ALP',
+          text: spec.isElectric
+            ? 'Neutral Section 360m ahead! Open DJ (BLDJ) & cut TE before dead zone — or leave closed to test 3D arc flashover!'
+            : 'Approaching 25kV Neutral Section (diesel WDG-4 is immune to electric arc flashover).',
+          priority: 7,
+          timestampSec: this.simTimeSec,
+          speak: true,
+          durationSec: 6.0,
+        });
+        break;
+      }
+      case 'DEFECTIVE_RED': {
+        this.incidentDirector.clearActiveType('SIGNAL_FAILURE', this.signals, this.brakes, this.ohe);
+        const inc = this.incidentDirector.triggerIncident('SIGNAL_FAILURE', this.makeIncidentCtx(0));
+        if (inc.trackId) this.physics.trackId = inc.trackId;
+        this.physics.s = inc.s - 135;
+        this.physics.speedMs = Math.min(8.3, Math.max(0, this.physics.speedMs));
+        this.controls.throttle = 0;
+        this.controls.a9Position = 0.4;
+        this.dispatcher.step(
+          this.physics.s,
+          this.physics.trackId,
+          this.scenario.priorityTier,
+          consistLen,
+          this.aiTrains,
+          this.signals,
+          this.turnouts,
+          this.simTimeSec,
+          (m) => this.emitRadio(m),
+          this.incidentDirector.forcedLcGateRedStationId,
+        );
+        break;
+      }
+      case 'HOT_AXLE_SMOKE': {
+        this.incidentDirector.clearActiveType('HOT_AXLE_SMOKE', this.signals, this.brakes, this.ohe);
+        this.incidentDirector.triggerIncident('HOT_AXLE_SMOKE', this.makeIncidentCtx(0));
+        this.smFlagState = 'RED';
+        break;
+      }
+      case 'CATTLE':
+      case 'FALLEN_TREE':
+      case 'LANDSLIDE': {
+        this.incidentDirector.clearActiveType('TRACK_OBSTRUCTION', this.signals, this.brakes, this.ohe);
+        const sub = testId === 'CATTLE' ? 'CATTLE' : testId === 'FALLEN_TREE' ? 'FALLEN_TREE' : 'BOULDER';
+        this.incidentDirector.triggerIncident('TRACK_OBSTRUCTION', this.makeIncidentCtx(0), sub);
+        break;
+      }
+      case 'MONSOON_SLIP': {
+        this.weather = 'MONSOON';
+        this.controls.wipersOn = true;
+        this.controls.sanderActive = false;
+        this.controls.reverser = 1;
+        this.controls.pantographUp = true;
+        this.controls.vcbClosed = true;
+        this.controls.a9Position = 0;
+        this.controls.sa9Position = 0;
+        this.controls.throttle = 1.0;
+        this.brakes.emergencyActive = false;
+        this.brakes.bpLoco = 5.0;
+        this.physics.speedMs = Math.max(this.physics.speedMs, 2.5);
+        this.emitRadio({
+          id: ++this.radioSeq,
+          role: 'ALP',
+          sender: 'ALP',
+          text: 'Heavy monsoon rail! Full TE triggered wheel-slip — engage Sander or notch back throttle!',
+          priority: 7,
+          timestampSec: this.simTimeSec,
+          speak: true,
+          durationSec: 5.5,
+        });
+        break;
+      }
+      case 'FOG_DETONATORS': {
+        this.weather = 'FOG';
+        this.controls.headlightOn = true;
+        this.fogDetonatorTriggered = false;
+        this.incidentDirector.fogDetonatorFiredForSignal.clear();
+        this.incidentDirector.clearActiveType('OHE_FAILURE_AND_FOG', this.signals, this.brakes, this.ohe);
+        const sig =
+          this.signals.find(
+            (s) => s.direction === 1 && s.trackId === 'DN_MAIN' && (s.kind === 'HOME' || s.kind === 'GATE') && s.s > this.physics.s + 320,
+          ) ??
+          this.signals.find((s) => s.direction === 1 && s.trackId === 'DN_MAIN' && s.kind === 'HOME' && s.s > 1000);
+        if (sig) {
+          this.physics.trackId = 'DN_MAIN';
+          this.physics.s = sig.s - 340;
+          this.physics.speedMs = 13.9; // 50 km/h — hits double detonator at -270m in ~5s
+          this.lastPassedSignal = null;
+        }
+        this.controls.reverser = 1;
+        this.controls.a9Position = 0;
+        this.controls.sa9Position = 0;
+        this.controls.throttle = 0.2;
+        this.brakes.emergencyActive = false;
+        this.brakes.bpLoco = 5.0;
+        this.incidentDirector.triggerIncident('OHE_FAILURE_AND_FOG', this.makeIncidentCtx(0), 'DENSE_FOG');
+        break;
+      }
+      case 'OHE_OUTAGE': {
+        this.incidentDirector.clearActiveType('OHE_FAILURE_AND_FOG', this.signals, this.brakes, this.ohe);
+        this.incidentDirector.triggerIncident('OHE_FAILURE_AND_FOG', this.makeIncidentCtx(0), 'OHE_OUTAGE');
+        break;
+      }
+    }
   }
 
   acknowledgeEmergencyReset(): void {
@@ -194,6 +451,7 @@ export class RailSimulator {
       dt,
       simTimeSec: this.simTimeSec,
       playerS: this.physics.s,
+      playerTrackId: this.physics.trackId,
       speedMs: this.physics.speedMs,
       coachCount: this.scenario.coachTypes.length,
       controls: this.controls,

@@ -329,19 +329,30 @@
   to { box-shadow: 0 0 12px 2px rgba(239, 68, 68, 0.85); background: rgba(239, 68, 68, 0.85); }
 }
 
-/* Stacked top-center alerts (Fog PASS + Radio Subtitle — zero overlap) */
+/* Stacked top-center alerts (Fog PASS + NS + Slip + Penalty + Radio Subtitle — zero overlap) */
 .top-alerts-stack {
   position: fixed;
-  top: calc(max(6px, var(--safe-top)) + 34px);
+  top: calc(max(6px, var(--safe-top)) + 46px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   z-index: 30;
   pointer-events: none;
   max-width: min(560px, 78vw);
+}
+
+.penalty-toast {
+  background: rgba(127, 29, 29, 0.94);
+  border: 1px solid #fca5a5;
+  border-radius: var(--radius-sm);
+  padding: 2px 10px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #fee2e2;
+  white-space: nowrap;
 }
 
 .fogpass-bar {
@@ -349,8 +360,43 @@
   border: 1px solid var(--ir-amber);
   border-radius: var(--radius-sm);
   padding: 3px 10px;
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   color: #fef3c7;
+  white-space: nowrap;
+}
+
+.ns-bar {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid var(--ir-cyan);
+  border-radius: var(--radius-sm);
+  padding: 3px 10px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #cffafe;
+  white-space: nowrap;
+}
+
+.ns-bar.urgent {
+  background: rgba(127, 29, 29, 0.94);
+  border-color: var(--ir-yellow);
+  color: #fef08a;
+  animation: vcdPulse 0.5s ease-in-out infinite alternate;
+}
+
+.ns-bar.ok {
+  background: rgba(6, 78, 59, 0.92);
+  border-color: var(--ir-emerald);
+  color: #d1fae5;
+}
+
+.slip-bar {
+  background: rgba(120, 53, 15, 0.94);
+  border: 1px solid var(--ir-amber);
+  border-radius: var(--radius-sm);
+  padding: 3px 10px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #fde68a;
   white-space: nowrap;
 }
 
@@ -510,12 +556,12 @@
 /* Walk Mode Controls */
 .walk-joystick-zone {
   position: fixed;
-  left: max(18px, var(--safe-left));
-  bottom: max(18px, var(--safe-bottom));
-  width: 108px;
-  height: 108px;
+  left: max(14px, var(--safe-left));
+  bottom: max(14px, var(--safe-bottom));
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
-  background: rgba(16, 22, 30, 0.52);
+  background: rgba(16, 22, 30, 0.56);
   border: 1px solid var(--hairline-strong);
   pointer-events: auto;
   display: flex;
@@ -525,10 +571,10 @@
 }
 
 .walk-joystick-knob {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: rgba(245, 158, 11, 0.78);
+  background: rgba(245, 158, 11, 0.8);
   border: 2px solid #fff;
   pointer-events: none;
 }
@@ -546,54 +592,174 @@
   z-index: 15;
 }
 
-.walk-prompt {
+.walk-bar {
   position: fixed;
-  bottom: calc(max(12px, var(--safe-bottom)) + 12px);
+  bottom: calc(max(6px, var(--safe-bottom)) + 24px);
   left: 50%;
   transform: translateX(-50%);
-  background: var(--surface-glass);
-  border: 1px solid var(--ir-amber);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(13, 18, 25, 0.84);
+  border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-pill);
-  padding: 6px 14px;
-  font-size: 0.76rem;
-  color: #fff;
+  backdrop-filter: blur(6px);
+  max-width: calc(100vw - 240px);
   pointer-events: auto;
-  cursor: pointer;
   z-index: 25;
 }
 
-/* Side Drawers (Debug Incidents / Radio / Controls) */
+.walk-coach-chip {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ir-amber);
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.walk-acp-hint {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #fecaca;
+  background: rgba(185, 28, 28, 0.7);
+  border: 1px solid #fca5a5;
+  border-radius: var(--radius-pill);
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.walk-prompt {
+  background: var(--surface-glass);
+  border: 1px solid var(--ir-amber);
+  border-radius: var(--radius-pill);
+  padding: 4px 11px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.walk-prompt.urgent {
+  background: rgba(217, 56, 41, 0.92);
+  border-color: #fef08a;
+  animation: vcdPulse 0.55s ease-in-out infinite alternate;
+}
+
+/* Scrollable Scenario / Emergency Test Menu (Ops Drawer) */
 .hud-drawer {
   position: fixed;
-  top: calc(max(6px, var(--safe-top)) + 40px);
+  top: calc(max(6px, var(--safe-top)) + 48px);
   right: max(8px, var(--safe-right));
-  width: min(286px, 88vw);
-  max-height: calc(100dvh - 120px);
-  overflow-y: auto;
-  background: rgba(13, 18, 25, 0.94);
+  width: min(334px, 90vw);
+  max-height: calc(100dvh - max(6px, var(--safe-top)) - 80px);
+  overflow: hidden;
+  background: rgba(12, 17, 24, 0.95);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-md);
-  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   pointer-events: auto;
   z-index: 45;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px 6px;
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
 }
 
 .hud-drawer h3 {
-  margin: 0 0 2px;
-  font-size: 0.75rem;
+  margin: 0;
+  font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ir-amber);
+}
+
+.drawer-close {
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink-secondary);
+  width: 24px;
+  height: 24px;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.drawer-scroll {
+  padding: 7px 10px 10px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  touch-action: pan-y;
+}
+
+.drawer-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.drawer-scroll::-webkit-scrollbar-thumb {
+  background: rgba(215, 225, 238, 0.25);
+  border-radius: var(--radius-pill);
+}
+
+.drawer-section-label {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-muted);
+  font-weight: 700;
+  margin-top: 3px;
 }
 
 .drawer-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 5px;
+}
+
+.drawer-grid-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.drawer-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 5px 7px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.15;
+  font-size: 0.68rem;
+}
+
+.drawer-btn small {
+  font-size: 0.56rem;
+  font-weight: 500;
+  opacity: 0.85;
+  color: inherit;
+}
+
+.drawer-menu-btn {
+  padding: 5px 8px;
+  font-size: 0.68rem;
 }
 
 /* Authority Card (T/409 / T/369(3b)) */
@@ -640,27 +806,42 @@
 .perf-pill {
   position: fixed;
   left: 50%;
-  bottom: max(6px, var(--safe-bottom));
+  bottom: max(4px, var(--safe-bottom));
   transform: translateX(-50%);
-  font-size: 0.62rem;
+  max-width: calc(100vw - 410px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.6rem;
   color: var(--ink-secondary);
-  background: rgba(12, 16, 22, 0.68);
+  background: rgba(12, 16, 22, 0.72);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-pill);
-  padding: 3px 9px;
+  padding: 2px 9px;
+  white-space: nowrap;
   pointer-events: auto;
   z-index: 18;
 }
 
 @media (max-width: 920px) {
-  .hud-chip { padding: 3px 6px; font-size: 0.68rem; }
-  .hud-btn { padding: 4px 6px; font-size: 0.66rem; }
-  .pressure-strip { gap: 5px; font-size: 0.62rem; }
+  .hud-topbar { gap: 4px; }
+  .telemetry-group { gap: 4px; }
+  .hud-chip { padding: 3px 6px; font-size: 0.65rem; gap: 4px; }
+  .speed-val { font-size: 1.02rem; }
+  .hud-btn { padding: 4px 6px; font-size: 0.64rem; }
+  .pressure-strip { gap: 5px; font-size: 0.59rem; }
+  #hud-dist { max-width: 124px; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; }
 }
 
 @media (max-width: 760px) {
   .pressure-strip { display: none; }
   .launcher-panel { grid-template-columns: 1fr; }
+}
+
+@media (max-height: 420px) {
+  .walk-joystick-zone { width: 88px; height: 88px; bottom: max(10px, var(--safe-bottom)); }
+  .walk-joystick-knob { width: 34px; height: 34px; }
+  .vertical-slider-wrap { height: 96px; }
+  .vertical-slider { width: 92px; }
 }
 
 .hidden {

@@ -3,23 +3,26 @@
   "project": "Bharat Rail Sim 3D",
   "repository": "mondaljeet126580-bit/Train-game-",
   "branch": "main",
-  "currentPhase": "COMPLETE",
-  "currentTaskId": "P9-01",
+  "currentPhase": "STEP_2_COMPLETE",
+  "currentTaskId": "S2-04",
   "activeAssetSource": "procedural",
   "completedTasks": [
     "P0-01", "P1-01", "P2-01", "P2-02", "P3-01",
-    "P4-01", "P5-01", "P6-01", "P7-01", "P8-01", "P9-01"
+    "P4-01", "P5-01", "P6-01", "P7-01", "P8-01", "P9-01",
+    "S2-01", "S2-02", "S2-03", "S2-04"
   ],
   "failedAttempts": [],
   "lastCommitSha": "pending_final_push",
   "lastChecks": {
     "typecheck": "PASS",
-    "tests": "PASS (5 suites, 14/14 tests)",
-    "build": "PASS (dist + PWA precache 38 entries)",
-    "glbContract": "PASS (25/25 GLBs)",
-    "blenderPySyntax": "PASS",
-    "capacitorSync": "PASS (android/)",
-    "browserPreview844x390": "PASS (0 errors, 136 DC cab / 110 DC walk, 89.2k/25.2k tris)"
+    "tests": "PASS (6 suites, 19/19 tests)",
+    "build": "PASS (dist + PWA precache 38 entries, 3674.93 KiB)",
+    "glbContract": "PASS (25/25 GLBs, 30588 tris, 2877.3KB, estVRAM 1.55/128MB)",
+    "blenderPySyntax": "PASS (py_compile + 0 deprecated 3.x APIs)",
+    "workflowYaml": "PASS (build_blender_assets.yml, build_android_apk.yml via ruby YAML + yq)",
+    "capacitorSync": "PASS (android/, sensorLandscape + hardwareAccelerated)",
+    "simIsolation": "PASS (src/sim/ free of three/window/document)",
+    "browserPreview844x390": "PASS (0 errors/warnings/failed reqs/WS, 117 DC / 92.0k tris cab noon+night, 110 DC / 27.0k tris walk noon+night, 85 DC open-country cab, 0 layout issues, Ops drawer clearTopbar+clearPerfPill)"
   },
   "defaults": {
     "defaultScenario": "rajdhani_wap7",

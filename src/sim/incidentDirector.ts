@@ -5,6 +5,7 @@ import type {
   IncidentFrequency,
   IncidentState,
   IncidentType,
+  LineTrackId,
   OheState,
   RadioMessage,
   SignalState,
@@ -22,6 +23,7 @@ export interface IncidentTickContext {
   dt: number;
   simTimeSec: number;
   playerS: number;
+  playerTrackId?: LineTrackId;
   speedMs: number;
   coachCount: number;
   controls: CabControls;
@@ -59,13 +61,42 @@ export class IncidentDirector {
     this.cooldownSec = FREQUENCY_INTERVAL_SEC[frequency] * 0.55;
   }
 
-  /** Deterministically or randomly trigger one of the 6 core IR incidents. */
-  triggerIncident(type: IncidentType, ctx: IncidentTickContext): IncidentState {
+  /** Clear any currently active incident of a given type (used for repeatable scenario tests). */
+  clearActiveType(type: IncidentType, signals?: SignalState[], brakes?: BrakeState, ohe?: OheState): void {
+    for (const inc of this.incidents) {
+      if (inc.type === type && inc.active) {
+        inc.active = false;
+        inc.stage = 'CLEARED';
+        if (type === 'LC_GATE_HAZARD') {
+          this.forcedLcGateRedStationId = null;
+        } else if (type === 'ACP' && brakes && brakes.acpActiveCoach === inc.coachIndex) {
+          brakes.acpActiveCoach = null;
+        } else if (type === 'SIGNAL_FAILURE' && signals) {
+          const sig = signals.find((sg) => Math.abs(sg.s - inc.s) < 5);
+          if (sig) {
+            sig.defectiveForcedRed = false;
+            sig.callingOnLit = false;
+            sig.authorityGranted = false;
+          }
+        } else if (type === 'OHE_FAILURE_AND_FOG' && inc.subKind === 'OHE_OUTAGE' && ohe) {
+          ohe.gridPowerOutage = false;
+        }
+      }
+    }
+  }
+
+  /** Deterministically or randomly trigger one of the 6 core IR incidents (optional subKind override). */
+  triggerIncident(
+    type: IncidentType,
+    ctx: IncidentTickContext,
+    subKindOverride?: IncidentState['subKind'],
+  ): IncidentState {
     // Prevent duplicates of the same active type
     const existing = this.incidents.find((i) => i.type === type && i.active);
     if (existing) return existing;
 
     const id = `INC_${this.nextId++}`;
+    const trackId: LineTrackId = ctx.playerTrackId ?? 'DN_MAIN';
     let inc: IncidentState;
 
     switch (type) {
@@ -73,11 +104,16 @@ export class IncidentDirector {
         const lc =
           LEVEL_CROSSINGS.find((l) => l.s > ctx.playerS + 260) ??
           { id: 'LC_1', name: 'LC-12A', s: ctx.playerS + 420 };
-        const sub = this.rand() > 0.5 ? 'TRUCK' : 'AUTO';
+        const sub: 'TRUCK' | 'AUTO' =
+          subKindOverride === 'TRUCK' || subKindOverride === 'AUTO'
+            ? subKindOverride
+            : this.rand() > 0.5
+            ? 'TRUCK'
+            : 'AUTO';
         this.forcedLcGateRedStationId = lc.id;
         inc = {
           id, type, active: true, stage: 'ACTION_REQUIRED',
-          s: lc.s, coachIndex: 0, subKind: sub,
+          s: lc.s, trackId, coachIndex: 0, subKind: sub,
           label: `${lc.name} Open / ${sub === 'TRUCK' ? 'Stalled Truck' : 'Auto'} on Track`,
           timerSec: 0, alpDispatched: false,
           requiresFullStop: true, requiresWhistle: true, whistleAccumSec: 0, speedCapKmh: 15,
@@ -91,7 +127,7 @@ export class IncidentDirector {
         ctx.brakes.acpActiveCoach = coachIdx;
         inc = {
           id, type, active: true, stage: 'ACTION_REQUIRED',
-          s: ctx.playerS, coachIndex: coachIdx,
+          s: ctx.playerS, trackId, coachIndex: coachIdx,
           label: `Alarm Chain Pulling — Coach #${coachIdx + 1}`,
           timerSec: 0, alpDispatched: false,
           requiresFullStop: true, requiresWhistle: false, whistleAccumSec: 0, speedCapKmh: null,
@@ -101,11 +137,17 @@ export class IncidentDirector {
         break;
       }
       case 'SIGNAL_FAILURE': {
-        const sig = ctx.signals.find((sg) => sg.direction === 1 && sg.trackId === 'DN_MAIN' && sg.s > ctx.playerS + 140);
-        if (sig) sig.defectiveForcedRed = true;
+        const sig =
+          ctx.signals.find((sg) => sg.direction === 1 && sg.trackId === trackId && sg.s > ctx.playerS + 100) ??
+          ctx.signals.find((sg) => sg.direction === 1 && sg.trackId === 'DN_MAIN' && sg.s > ctx.playerS + 100);
+        if (sig) {
+          sig.defectiveForcedRed = true;
+          sig.aspect = 'RED';
+        }
         inc = {
           id, type, active: true, stage: 'ACTION_REQUIRED',
           s: sig ? sig.s : ctx.playerS + 300,
+          trackId: sig ? sig.trackId : trackId,
           coachIndex: 0,
           label: `Defective Red Signal (${sig?.id ?? 'HOME'})`,
           timerSec: 0, alpDispatched: false,
@@ -117,7 +159,14 @@ export class IncidentDirector {
       }
       case 'TRACK_OBSTRUCTION': {
         const r = this.rand();
-        const sub = r < 0.45 ? 'CATTLE' : r < 0.78 ? 'FALLEN_TREE' : 'BOULDER';
+        const sub: 'CATTLE' | 'FALLEN_TREE' | 'BOULDER' =
+          subKindOverride === 'CATTLE' || subKindOverride === 'FALLEN_TREE' || subKindOverride === 'BOULDER'
+            ? subKindOverride
+            : r < 0.45
+            ? 'CATTLE'
+            : r < 0.78
+            ? 'FALLEN_TREE'
+            : 'BOULDER';
         const dist = 340;
         const label =
           sub === 'CATTLE'
@@ -127,7 +176,7 @@ export class IncidentDirector {
             : 'Ghat Landslide Boulder Debris on Track';
         inc = {
           id, type, active: true, stage: 'ACTION_REQUIRED',
-          s: ctx.playerS + dist, coachIndex: 0, subKind: sub, label,
+          s: ctx.playerS + dist, trackId, coachIndex: 0, subKind: sub, label,
           timerSec: 0, alpDispatched: false,
           requiresFullStop: sub !== 'CATTLE', requiresWhistle: true, whistleAccumSec: 0, speedCapKmh: sub === 'CATTLE' ? 40 : 0,
         };
@@ -139,7 +188,7 @@ export class IncidentDirector {
         const coachIdx = Math.max(0, Math.min(ctx.coachCount - 1, Math.floor(this.rand() * ctx.coachCount)));
         inc = {
           id, type, active: true, stage: 'ACTION_REQUIRED',
-          s: ctx.playerS, coachIndex: coachIdx,
+          s: ctx.playerS, trackId, coachIndex: coachIdx,
           label: `Hot Axle / Smoke under Coach #${coachIdx + 1}`,
           timerSec: 0, alpDispatched: false,
           requiresFullStop: true, requiresWhistle: false, whistleAccumSec: 0, speedCapKmh: 40,
@@ -149,12 +198,17 @@ export class IncidentDirector {
         break;
       }
       case 'OHE_FAILURE_AND_FOG': {
-        const isFog = ctx.weather !== 'FOG' && this.rand() > 0.45;
+        const isFog =
+          subKindOverride === 'DENSE_FOG'
+            ? true
+            : subKindOverride === 'OHE_OUTAGE'
+            ? false
+            : ctx.weather !== 'FOG' && this.rand() > 0.45;
         if (isFog) {
           ctx.setWeather('FOG');
           inc = {
             id, type, active: true, stage: 'APPROACHING',
-            s: ctx.playerS, coachIndex: 0, subKind: 'DENSE_FOG',
+            s: ctx.playerS, trackId, coachIndex: 0, subKind: 'DENSE_FOG',
             label: 'Dense Winter Fog (<180m VTO) — Fog PASS Active (<=60 km/h)',
             timerSec: 55, alpDispatched: false,
             requiresFullStop: false, requiresWhistle: false, whistleAccumSec: 0, speedCapKmh: 60,
@@ -165,7 +219,7 @@ export class IncidentDirector {
           ctx.ohe.gridPowerOutage = true;
           inc = {
             id, type, active: true, stage: 'RESOLVING',
-            s: ctx.playerS, coachIndex: 0, subKind: 'OHE_OUTAGE',
+            s: ctx.playerS, trackId, coachIndex: 0, subKind: 'OHE_OUTAGE',
             label: '25kV OHE Grid Power Outage — Coasting until restore',
             timerSec: 18, alpDispatched: false,
             requiresFullStop: false, requiresWhistle: false, whistleAccumSec: 0, speedCapKmh: null,
@@ -219,6 +273,7 @@ export class IncidentDirector {
 
   step(ctx: IncidentTickContext): { smFlag: 'NONE' | 'GREEN' | 'RED'; speedCapKmh: number | null; fogDetonatorJustFired: boolean } {
     const { dt } = ctx;
+    const playerTrack: LineTrackId = ctx.playerTrackId ?? 'DN_MAIN';
     let smFlag: 'NONE' | 'GREEN' | 'RED' = 'NONE';
     let speedCapKmh: number | null = null;
     let fogDetonatorJustFired = false;
@@ -239,11 +294,13 @@ export class IncidentDirector {
       this.cooldownSec = FREQUENCY_INTERVAL_SEC[this.frequency] * (0.75 + this.rand() * 0.5);
     }
 
-    // Fog Detonator bangs (270 m before First Stop Signal in dense fog!)
+    // Fog Detonator bangs (270 m before First Stop Signal / approach stop signal in dense fog!)
     if (ctx.weather === 'FOG') {
       for (const sig of ctx.signals) {
-        if (sig.direction !== 1 || sig.trackId !== 'DN_MAIN') continue;
-        if (sig.kind !== 'HOME' && sig.kind !== 'GATE') continue;
+        if (sig.direction !== 1) continue;
+        const onMain = sig.trackId === 'DN_MAIN' && (sig.kind === 'HOME' || sig.kind === 'GATE');
+        const onPlayerTrack = sig.trackId === playerTrack && (sig.kind === 'HOME' || sig.kind === 'GATE' || sig.kind === 'AUTO');
+        if (!onMain && !onPlayerTrack) continue;
         const detS = sig.s - 270;
         if (!this.fogDetonatorFiredForSignal.has(sig.id) && ctx.playerS >= detS && ctx.playerS < detS + 35) {
           this.fogDetonatorFiredForSignal.add(sig.id);
