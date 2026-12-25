@@ -4,11 +4,11 @@ Status values: `TODO` | `IN_PROGRESS` | `DONE` | `VERIFIED`
 
 | Task ID | Phase | Description | Key Files | Status | Commit |
 |---|---|---|---|---|---|
-| P0-01 | Phase 0 | Create checkpoint, ledger, agents, and architecture lock | `AGENTS.md`, `PROJECT_STATE.json`, `TASK_LEDGER.md`, `ARCHITECTURE_LOCK.md` | IN_PROGRESS | pending |
-| P1-01 | Phase 1 | Scaffold Vite + TS + Three.js + PWA + Capacitor + CSS tokens | `package.json`, `tsconfig.json`, `vite.config.ts`, `capacitor.config.ts`, `index.html`, `src/styles/*`, `public/icons/*` | TODO | pending |
-| P2-01 | Phase 2 | Write modular Blender 4.x `bpy` scripts & GitHub Actions CI | `scripts/blender/**`, `.github/workflows/build_blender_assets.yml` | TODO | pending |
-| P2-02 | Phase 2 | Build procedural `.glb` generator, safe optimizer & contract verifier | `scripts/generate_procedural_glbs.ts`, `scripts/optimize_glbs.mjs`, `scripts/verify_glb_contract.mjs`, `src/assets/*` | TODO | pending |
-| P3-01 | Phase 3 | Headless physics, Davis drag, wheel-slip, air-brake wave, OHE, signals | `src/sim/types.ts`, `src/sim/locoSpecs.ts`, `src/sim/physics.ts`, `src/sim/airBrakes.ts`, `src/sim/ohe.ts`, `src/sim/signalling.ts` | TODO | pending |
+| P0-01 | Phase 0 | Create checkpoint, ledger, agents, and architecture lock | `AGENTS.md`, `PROJECT_STATE.json`, `TASK_LEDGER.md`, `ARCHITECTURE_LOCK.md` | VERIFIED | fe45b70 |
+| P1-01 | Phase 1 | Scaffold Vite + TS + Three.js + PWA + Capacitor + CSS tokens | `package.json`, `tsconfig.json`, `vite.config.ts`, `capacitor.config.ts`, `index.html`, `src/styles/*`, `public/icons/*` | DONE | pending |
+| P2-01 | Phase 2 | Write modular Blender 4.x `bpy` scripts & GitHub Actions CI | `scripts/blender/**`, `.github/workflows/build_blender_assets.yml` | VERIFIED | pending |
+| P2-02 | Phase 2 | Build procedural `.glb` generator, safe optimizer & contract verifier | `scripts/generate_procedural_glbs.ts`, `scripts/optimize_glbs.mjs`, `scripts/verify_glb_contract.mjs`, `src/assets/*` | VERIFIED | pending |
+| P3-01 | Phase 3 | Headless physics, Davis drag, wheel-slip, air-brake wave, OHE, signals | `src/sim/types.ts`, `src/sim/locoSpecs.ts`, `src/sim/physics.ts`, `src/sim/airBrakes.ts`, `src/sim/ohe.ts`, `src/sim/signalling.ts` | IN_PROGRESS | pending |
 | P4-01 | Phase 4 | 64-bit floating-origin route graph, chunk streamer, 6 biomes & sky | `src/world/trackMath.ts`, `src/world/routeData.ts`, `src/world/floatingOrigin.ts`, `src/world/chunkStreamer.ts`, `src/world/weatherSky.ts` | TODO | pending |
 | P5-01 | Phase 5 | Deadlock-free AI Section Controller FSM & dense AI fleet | `src/sim/dispatcher.ts`, `src/sim/aiTraffic.ts` | TODO | pending |
 | P6-01 | Phase 6 | Coach-local zero-jitter FPS walk controller, interior streamer, ALP hold | `src/player/walkController.ts`, `src/player/interiorStreamer.ts`, `src/sim/alpAutoDrive.ts` | TODO | pending |

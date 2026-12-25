@@ -1,0 +1,47 @@
+"""Authentic Indian Railways PBR material library for Blender 4.x."""
+
+from .blender4_utils import make_pbr_material
+
+
+def get_materials() -> dict:
+    return {
+        "wap7_white": make_pbr_material("MAT_WAP7_White", (0.91, 0.92, 0.90, 1.0), metallic=0.18, roughness=0.34),
+        "wap7_red": make_pbr_material("MAT_WAP7_Red", (0.76, 0.11, 0.08, 1.0), metallic=0.15, roughness=0.36),
+        "wap7_grey_roof": make_pbr_material("MAT_Roof_Grey", (0.28, 0.30, 0.32, 1.0), metallic=0.35, roughness=0.62),
+        "steel_dark": make_pbr_material("MAT_Steel_Dark", (0.14, 0.15, 0.17, 1.0), metallic=0.72, roughness=0.48),
+        "steel_wheel": make_pbr_material("MAT_Wheel_Steel", (0.45, 0.46, 0.48, 1.0), metallic=0.88, roughness=0.28),
+        "copper_strip": make_pbr_material("MAT_Copper", (0.72, 0.38, 0.18, 1.0), metallic=0.85, roughness=0.35),
+        "panto_red": make_pbr_material("MAT_Panto_Red", (0.78, 0.12, 0.10, 1.0), metallic=0.4, roughness=0.42),
+        "insulator_brown": make_pbr_material("MAT_Insulator", (0.36, 0.14, 0.08, 1.0), metallic=0.05, roughness=0.22),
+        "glass_cab": make_pbr_material("MAT_Glass_Cab", (0.22, 0.34, 0.42, 0.38), metallic=0.1, roughness=0.08, transmission=0.65, alpha=0.38),
+        "headlight_warm": make_pbr_material("MAT_Headlight", (1.0, 0.96, 0.82, 1.0), emission_color=(1.0, 0.95, 0.78, 1.0), emission_strength=4.5),
+        "marker_red": make_pbr_material("MAT_Marker_Red", (0.85, 0.08, 0.08, 1.0), emission_color=(1.0, 0.1, 0.1, 1.0), emission_strength=2.5),
+        "marker_white": make_pbr_material("MAT_Marker_White", (0.95, 0.97, 1.0, 1.0), emission_color=(0.95, 0.97, 1.0, 1.0), emission_strength=2.5),
+        "wdg4_blue": make_pbr_material("MAT_WDG4_Blue", (0.06, 0.21, 0.45, 1.0), metallic=0.22, roughness=0.38),
+        "wdg4_silver": make_pbr_material("MAT_WDG4_Silver", (0.78, 0.80, 0.82, 1.0), metallic=0.6, roughness=0.32),
+        "wdg4_yellow": make_pbr_material("MAT_WDG4_Yellow", (0.94, 0.73, 0.08, 1.0), metallic=0.12, roughness=0.35),
+        "emu_purple": make_pbr_material("MAT_EMU_Purple", (0.36, 0.14, 0.35, 1.0), metallic=0.18, roughness=0.4),
+        "emu_cream": make_pbr_material("MAT_EMU_Cream", (0.90, 0.87, 0.79, 1.0), metallic=0.08, roughness=0.42),
+        "lhb_red": make_pbr_material("MAT_LHB_Red", (0.72, 0.09, 0.09, 1.0), metallic=0.25, roughness=0.34),
+        "lhb_silver": make_pbr_material("MAT_LHB_Silver", (0.76, 0.78, 0.80, 1.0), metallic=0.58, roughness=0.34),
+        "interior_cream": make_pbr_material("MAT_Int_Cream", (0.86, 0.83, 0.76, 1.0), metallic=0.0, roughness=0.72),
+        "berth_blue": make_pbr_material("MAT_Berth_Blue", (0.14, 0.36, 0.62, 1.0), metallic=0.0, roughness=0.68),
+        "berth_teal": make_pbr_material("MAT_Berth_Teal", (0.12, 0.44, 0.48, 1.0), metallic=0.0, roughness=0.68),
+        "curtain_blue": make_pbr_material("MAT_Curtain", (0.18, 0.29, 0.48, 1.0), metallic=0.0, roughness=0.88),
+        "floor_grey": make_pbr_material("MAT_Floor_Grey", (0.28, 0.30, 0.32, 1.0), metallic=0.05, roughness=0.76),
+        "rubber_black": make_pbr_material("MAT_Rubber", (0.06, 0.06, 0.07, 1.0), metallic=0.0, roughness=0.86),
+        "desk_slate": make_pbr_material("MAT_Desk_Slate", (0.16, 0.19, 0.22, 1.0), metallic=0.22, roughness=0.58),
+        "chrome": make_pbr_material("MAT_Chrome", (0.86, 0.88, 0.90, 1.0), metallic=0.95, roughness=0.14),
+        "lamp_amber": make_pbr_material("MAT_Lamp_Amber", (0.98, 0.68, 0.08, 1.0), emission_color=(1.0, 0.68, 0.05, 1.0), emission_strength=3.0),
+        "lamp_green": make_pbr_material("MAT_Lamp_Green", (0.06, 0.78, 0.44, 1.0), emission_color=(0.06, 0.9, 0.46, 1.0), emission_strength=3.0),
+        "concrete": make_pbr_material("MAT_Concrete", (0.58, 0.58, 0.55, 1.0), metallic=0.0, roughness=0.88),
+        "galv_steel": make_pbr_material("MAT_Galv_Steel", (0.62, 0.65, 0.68, 1.0), metallic=0.68, roughness=0.45),
+        "safety_yellow": make_pbr_material("MAT_Safety_Yellow", (0.95, 0.78, 0.06, 1.0), metallic=0.05, roughness=0.42),
+        "uniform_blue": make_pbr_material("MAT_Uniform_Blue", (0.18, 0.34, 0.56, 1.0), metallic=0.0, roughness=0.82),
+        "uniform_white": make_pbr_material("MAT_Uniform_White", (0.92, 0.92, 0.90, 1.0), metallic=0.0, roughness=0.80),
+        "skin_warm": make_pbr_material("MAT_Skin", (0.56, 0.36, 0.24, 1.0), metallic=0.0, roughness=0.70),
+        "wood_brown": make_pbr_material("MAT_Wood", (0.34, 0.22, 0.12, 1.0), metallic=0.0, roughness=0.82),
+        "rock_grey": make_pbr_material("MAT_Rock", (0.34, 0.33, 0.31, 1.0), metallic=0.0, roughness=0.92),
+        "leaf_green": make_pbr_material("MAT_Leaf", (0.18, 0.36, 0.14, 1.0), metallic=0.0, roughness=0.86),
+        "cattle_brown": make_pbr_material("MAT_Cattle", (0.48, 0.35, 0.24, 1.0), metallic=0.0, roughness=0.85),
+    }

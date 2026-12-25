@@ -3,18 +3,18 @@
   "project": "Bharat Rail Sim 3D",
   "repository": "mondaljeet126580-bit/Train-game-",
   "branch": "main",
-  "currentPhase": "PHASE_0",
-  "currentTaskId": "P0-01",
+  "currentPhase": "PHASE_3",
+  "currentTaskId": "P3-01",
   "activeAssetSource": "procedural",
-  "completedTasks": [],
+  "completedTasks": ["P0-01", "P1-01", "P2-01", "P2-02"],
   "failedAttempts": [],
-  "lastCommitSha": "",
+  "lastCommitSha": "fe45b70",
   "lastChecks": {
     "typecheck": "PENDING",
     "tests": "PENDING",
     "build": "PENDING",
-    "glbContract": "PENDING",
-    "blenderPySyntax": "PENDING"
+    "glbContract": "PASS",
+    "blenderPySyntax": "PASS"
   },
   "defaults": {
     "defaultScenario": "rajdhani_wap7",
