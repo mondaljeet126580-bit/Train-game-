@@ -299,6 +299,7 @@
   font-size: 0.69rem;
   padding: 5px 8px;
   backdrop-filter: blur(6px);
+  white-space: nowrap;
 }
 
 .hud-btn.active {
@@ -328,39 +329,39 @@
   to { box-shadow: 0 0 12px 2px rgba(239, 68, 68, 0.85); background: rgba(239, 68, 68, 0.85); }
 }
 
-/* Fog PASS Widget */
-.fogpass-bar {
+/* Stacked top-center alerts (Fog PASS + Radio Subtitle — zero overlap) */
+.top-alerts-stack {
   position: fixed;
-  top: calc(max(6px, var(--safe-top)) + 36px);
+  top: calc(max(6px, var(--safe-top)) + 34px);
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(22, 28, 36, 0.9);
-  border: 1px solid var(--ir-amber);
-  border-radius: var(--radius-sm);
-  padding: 4px 10px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  font-size: 0.7rem;
-  color: #fef3c7;
-  z-index: 22;
+  gap: 5px;
+  z-index: 30;
+  pointer-events: none;
+  max-width: min(560px, 78vw);
 }
 
-/* Radio Subtitle Strip */
+.fogpass-bar {
+  background: rgba(22, 28, 36, 0.92);
+  border: 1px solid var(--ir-amber);
+  border-radius: var(--radius-sm);
+  padding: 3px 10px;
+  font-size: 0.68rem;
+  color: #fef3c7;
+  white-space: nowrap;
+}
+
 .radio-subtitle {
-  position: fixed;
-  top: calc(max(6px, var(--safe-top)) + 38px);
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: min(560px, 76vw);
-  padding: 6px 12px;
-  background: rgba(10, 14, 20, 0.86);
+  padding: 5px 10px;
+  background: rgba(10, 14, 20, 0.88);
   border-left: 3px solid var(--ir-cyan);
   border-radius: var(--radius-sm);
-  font-size: 0.76rem;
-  line-height: 1.32;
+  font-size: 0.72rem;
+  line-height: 1.28;
   color: var(--ink-primary);
-  z-index: 30;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -649,6 +650,12 @@
   padding: 3px 9px;
   pointer-events: auto;
   z-index: 18;
+}
+
+@media (max-width: 920px) {
+  .hud-chip { padding: 3px 6px; font-size: 0.68rem; }
+  .hud-btn { padding: 4px 6px; font-size: 0.66rem; }
+  .pressure-strip { gap: 5px; font-size: 0.62rem; }
 }
 
 @media (max-width: 760px) {

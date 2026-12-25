@@ -4,6 +4,22 @@ import path from 'node:path';
 
 const enableHmr = process.env.VITE_HMR === 'true';
 
+const disableWsClientPlugin = {
+  name: 'disable-vite-ws-client',
+  apply: 'serve' as const,
+  enforce: 'pre' as const,
+  resolveId(id: string) {
+    if (!enableHmr && id === '/@vite/client') return '\0noop-vite-client';
+    return null;
+  },
+  load(id: string) {
+    if (id === '\0noop-vite-client') {
+      return 'export const createHotContext = () => ({ accept(){}, dispose(){}, invalidate(){}, on(){}, off(){} }); export const injectQuery = (u) => u; export const updateStyle = () => {}; export const removeStyle = () => {};';
+    }
+    return null;
+  },
+};
+
 export default defineConfig({
   base: './',
   resolve: {
@@ -41,6 +57,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    disableWsClientPlugin,
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],

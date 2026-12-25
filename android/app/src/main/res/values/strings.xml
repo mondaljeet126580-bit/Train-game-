@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bharat Rail Sim 3D</string>
+    <string name="title_activity_main">Bharat Rail Sim 3D</string>
+    <string name="package_name">in.bharatrailsim.app</string>
+    <string name="custom_url_scheme">in.bharatrailsim.app</string>
+</resources>

@@ -1,7 +1,70 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AssetManifest } from './assetManifest';
+
+const PROTECTED_NAME_RE =
+  /^(Wheel_|Bogie_|Panto_|Door_|Fan_|Lever_|Valve_|Switch_|Needle_|Lamp_|Lens_|Feather_|Blade_|LC_Gate_|ACP_|Tail_Lamp_Mesh|LV_Board|Screen_DDU|Arm_Flag|Flag_|Torch_Mesh|Wiper_|Shell_Upper|Cab_Glass|Cab_Fan|HotAxle_Emitter_|Headlight_|Marker_|Crew_)/;
+
+function hasProtectedAncestor(obj: THREE.Object3D, stopAt: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur && cur !== stopAt) {
+    if (PROTECTED_NAME_RE.test(cur.name)) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+/**
+ * Merges static non-animated child Meshes under `container` grouped by material UUID.
+ * Slashes draw calls dramatically (e.g., 130 coach meshes -> ~5 draw calls) while
+ * leaving every animated/pivoted node completely intact.
+ */
+function mergeStaticContainer(container: THREE.Object3D): void {
+  container.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(container.matrixWorld).invert();
+  const buckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+  const toRemove: THREE.Mesh[] = [];
+
+  container.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    if (Array.isArray(child.material)) return;
+    // Do not merge across sub-containers like Interior_Group or Shell_Ext
+    if (child.parent !== container) return;
+    if (PROTECTED_NAME_RE.test(child.name)) return;
+    if (hasProtectedAncestor(child, container)) return;
+
+    const geo = child.geometry.clone();
+    const relMat = new THREE.Matrix4().multiplyMatrices(invRoot, child.matrixWorld);
+    geo.applyMatrix4(relMat);
+    const nonIdx = geo.index ? geo.toNonIndexed() : geo;
+    const key = child.material.uuid;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { mat: child.material, geos: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.geos.push(nonIdx);
+    toRemove.push(child);
+  });
+
+  if (toRemove.length <= 1) return;
+
+  for (const m of toRemove) {
+    m.parent?.remove(m);
+  }
+  for (const { mat, geos } of buckets.values()) {
+    if (geos.length === 0) continue;
+    const merged = mergeGeometries(geos, false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.name = `Merged_${mat.name || 'Static'}`;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    container.add(mesh);
+  }
+}
 
 export class AssetLoader {
   private readonly loader: GLTFLoader;
@@ -48,6 +111,24 @@ export class AssetLoader {
         }
       }
     });
+
+    // Safe draw-call batching inside static sub-containers (preserves all pivots!)
+    const shell = scene.getObjectByName('Shell_Ext');
+    const interior = scene.getObjectByName('Interior_Group');
+    const body = scene.getObjectByName('Body');
+    const root = scene.getObjectByName('Root');
+    if (shell) mergeStaticContainer(shell);
+    if (interior) mergeStaticContainer(interior);
+    if (body) mergeStaticContainer(body);
+    if (root && !shell && !body) mergeStaticContainer(root);
+
+    // Also collapse sub-meshes inside individual animated pivots (e.g., 3 wheel cylinders -> 1)
+    scene.traverse((node) => {
+      if (/^(Wheel_|Fan_|LowerArm|UpperArm|CollectorHead)/.test(node.name)) {
+        mergeStaticContainer(node);
+      }
+    });
+
     this.cache.set(filename, scene);
     return scene;
   }
